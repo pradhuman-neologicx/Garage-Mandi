@@ -154,7 +154,18 @@ export class EcomService {
   createSellerQuotation(requestId: string | number, payload: {
     unit_price: number;
     gst_percent: number;
-    delivery_fee: number;
+    product: {
+      weight_kg: number;
+      length_cm: number;
+      breadth_cm: number;
+      height_cm: number;
+    };
+    package: {
+      weight_kg: number;
+      length_cm: number;
+      breadth_cm: number;
+      height_cm: number;
+    };
     notes?: string;
   }): Observable<any> {
     return this.apiService.post(`ecom/seller/purchase-requests/${requestId}/quotations`, payload, this.getHeaders());
@@ -374,6 +385,58 @@ export class EcomService {
    */
   syncAdminRefund(id: string | number): Observable<any> {
     return this.apiService.post(`ecom/admin/refunds/${id}/sync`, {}, this.getAdminHeaders());
+  }
+
+  private getAdminMultipartHeaders(): HttpHeaders {
+    let token = this.jwtService.getToken() as string;
+    if (!token && typeof window !== 'undefined' && window.localStorage) {
+      token = localStorage.getItem('garage_mandi_Token') ||
+              localStorage.getItem('token') ||
+              localStorage.getItem('access_token') ||
+              '';
+    }
+    let headers = new HttpHeaders();
+    if (token) {
+      headers = headers.set('Authorization', `Bearer ${token}`);
+    }
+    return headers;
+  }
+
+  /**
+   * GET /api/v1/ecom/admin/settlements
+   * Params: page, per_page, search, status (eligible/settled/hold)
+   */
+  getAdminSettlements(params?: any): Observable<any> {
+    let path = 'ecom/admin/settlements';
+    if (params) {
+      const cleanParams: any = {};
+      Object.keys(params).forEach(k => {
+        if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
+          cleanParams[k] = params[k];
+        }
+      });
+      const query = new URLSearchParams(cleanParams).toString();
+      if (query) {
+        path += `?${query}`;
+      }
+    }
+    return this.apiService.get(path, this.getAdminHeaders());
+  }
+
+  /**
+   * GET /api/v1/ecom/admin/settlements/:orderId
+   * Fetch detailed settlement breakdown for an order
+   */
+  getAdminSettlementDetails(orderId: string | number): Observable<any> {
+    return this.apiService.get(`ecom/admin/settlements/${orderId}`, this.getAdminHeaders());
+  }
+
+  /**
+   * POST /api/v1/ecom/admin/settlements/:orderId/settle
+   * Multipart FormData: reference, amount, remarks, attachments[]
+   */
+  settleAdminSettlement(orderId: string | number, formData: FormData): Observable<any> {
+    return this.apiService.post(`ecom/admin/settlements/${orderId}/settle`, formData, this.getAdminMultipartHeaders());
   }
 
   /**

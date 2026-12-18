@@ -2,9 +2,47 @@ import { Component, OnInit } from '@angular/core';
 import { CommonModule } from '@angular/common';
 import { FormsModule } from '@angular/forms';
 import { RouterModule } from '@angular/router';
+import { EcomService } from 'src/app/core/services/ecom.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
-export type SettlementStatus = 'eligible' | 'settled' | 'held' | 'disputed';
+export type SettlementStatus = 'hold' | 'eligible' | 'processing' | 'settled' | 'held' | 'disputed' | string;
+
+export interface SettlementCounts {
+  hold: number;
+  eligible: number;
+  processing: number;
+  settled: number;
+}
+
+export interface SettlementProduct {
+  product_id?: number | null;
+  product_name: string;
+  quantity: number;
+  unit_price: number;
+  gst_percent: number;
+}
+
+export interface SettlementSummary {
+  total_amount: number;
+  product_amount: number;
+  gst_amount: number;
+  product_total: number;
+  delivery_fee: number;
+  platform_fee: number;
+  seller_commission: number;
+  platform_earning: number;
+  commissions: any[];
+  seller_payout_amount: number;
+  refunded_amount: number;
+  payable_amount: number;
+}
+
+export interface SettlementBreakdownItem {
+  key: string;
+  label: string;
+  amount: number;
+  type: 'total' | 'deduct' | 'result' | string;
+}
 
 export interface SellerSettlement {
   id: number;
@@ -15,7 +53,10 @@ export interface SellerSettlement {
   deliveredAt?: string;
   sellerId: number;
   sellerName: string;
+  businessName: string;
   workshopName: string;
+  customerId: number;
+  customerName: string;
   sellerPhone: string;
   sellerBank: {
     bankName: string;
@@ -24,127 +65,32 @@ export interface SellerSettlement {
     upiId: string;
   };
   productName: string;
+  product?: SettlementProduct;
+  summary?: SettlementSummary;
+  breakdown?: SettlementBreakdownItem[];
+  finalAmount: number;
+  sellerPayoutAmount: number;
+  refundedAmount: number;
+  payableAmount: number;
   productTotal: number;
   platformFeeDeducted: number;
   payoutAmount: number;
   status: SettlementStatus;
-  holdReason?: string;
+  canSettle: boolean;
+  holdReason?: string | null;
   eligibleAt?: string;
   settledAt?: string;
+  settlement?: any;
   payoutDetails?: {
-    payoutMode: 'IMPS/NEFT' | 'UPI' | 'Razorpay Route' | 'Bank Transfer';
+    payoutMode: 'IMPS/NEFT' | 'UPI' | 'Razorpay Route' | 'Bank Transfer' | string;
     utrNumber: string;
+    amount?: number;
     processedBy: string;
     notes?: string;
     processedAt: string;
+    attachments?: any[];
   };
 }
-
-// Settlements mock data (used until backend settlement endpoints are released)
-const MOCK_SETTLEMENTS: SellerSettlement[] = [
-  {
-    id: 1,
-    settlementNumber: 'SET-261102-001',
-    orderId: 4,
-    orderNumber: 'GMO-261102-T7KTA3',
-    orderDate: '02 Nov 2026',
-    deliveredAt: '02 Nov 2026',
-    sellerId: 143,
-    sellerName: 'testfour',
-    workshopName: 'testfour Workshop',
-    sellerPhone: '8465233555',
-    sellerBank: {
-      bankName: 'HDFC Bank',
-      accountNumber: 'XXXXXX9821',
-      ifsc: 'HDFC0000240',
-      upiId: 'testfour@hdfcbank'
-    },
-    productName: 'Front Brake Pad',
-    productTotal: 1180.0,
-    platformFeeDeducted: 23.6,
-    payoutAmount: 1180.0,
-    status: 'eligible',
-    eligibleAt: '02 Nov 2026, 09:47 am'
-  },
-  {
-    id: 2,
-    settlementNumber: 'SET-261031-002',
-    orderId: 1,
-    orderNumber: 'GMO-261031-HHBF1J',
-    orderDate: '31 Oct 2026',
-    deliveredAt: '01 Nov 2026',
-    sellerId: 135,
-    sellerName: 'Neeraj',
-    workshopName: 'Neeraj Garage',
-    sellerPhone: '9829012345',
-    sellerBank: {
-      bankName: 'State Bank of India',
-      accountNumber: 'XXXXXX4512',
-      ifsc: 'SBIN0001420',
-      upiId: 'neerajgarage@sbi'
-    },
-    productName: 'MRF Tyre',
-    productTotal: 472.0,
-    platformFeeDeducted: 9.44,
-    payoutAmount: 472.0,
-    status: 'settled',
-    settledAt: '01 Nov 2026, 05:00 pm',
-    payoutDetails: {
-      payoutMode: 'IMPS/NEFT',
-      utrNumber: 'UTR9082319451',
-      processedBy: 'Super Admin',
-      notes: 'Cleared regular weekly payout batch #41',
-      processedAt: '01 Nov 2026, 05:00 pm'
-    }
-  },
-  {
-    id: 3,
-    settlementNumber: 'SET-261102-003',
-    orderId: 5,
-    orderNumber: 'GMO-261102-I8DCKE',
-    orderDate: '02 Nov 2026',
-    sellerId: 135,
-    sellerName: 'Neeraj',
-    workshopName: 'Neeraj Garage',
-    sellerPhone: '9829012345',
-    sellerBank: {
-      bankName: 'State Bank of India',
-      accountNumber: 'XXXXXX4512',
-      ifsc: 'SBIN0001420',
-      upiId: 'neerajgarage@sbi'
-    },
-    productName: 'Tail Light',
-    productTotal: 11.8,
-    platformFeeDeducted: 0.24,
-    payoutAmount: 11.8,
-    status: 'held',
-    holdReason: 'Order in progress. Payout releases 24h after customer delivery confirmation.'
-  },
-  {
-    id: 4,
-    settlementNumber: 'SET-261028-004',
-    orderId: 2,
-    orderNumber: 'GMO-261028-PL3910',
-    orderDate: '28 Oct 2026',
-    deliveredAt: '30 Oct 2026',
-    sellerId: 139,
-    sellerName: 'Vikram Singh',
-    workshopName: 'Singh Auto Workshop',
-    sellerPhone: '9828811223',
-    sellerBank: {
-      bankName: 'ICICI Bank',
-      accountNumber: 'XXXXXX7741',
-      ifsc: 'ICIC0000854',
-      upiId: 'singhauto@icici'
-    },
-    productName: 'Clutch Plate & Pressure Assembly',
-    productTotal: 2450.0,
-    platformFeeDeducted: 49.0,
-    payoutAmount: 2450.0,
-    status: 'eligible',
-    eligibleAt: '30 Oct 2026, 06:15 pm'
-  }
-];
 
 @Component({
   selector: 'app-settlements',
@@ -160,24 +106,51 @@ export class SettlementsComponent implements OnInit {
   settlements: SellerSettlement[] = [];
   filteredSettlements: SellerSettlement[] = [];
   pagedSettlements: SellerSettlement[] = [];
-  settlementSearchQuery = '';
-  settlementStatusFilter = 'all';
-  settlementCurrentPage = 1;
-  settlementPageSize = 6;
-  settlementTotalPages = 1;
 
-  // Payout Release Modal
+  // Search & Filter State
+  settlementSearchQuery = '';
+  appliedSearchQuery = '';
+  isSearchApplied = false;
+  settlementStatusFilter = 'all';
+
+  // Counts from API
+  statusCounts: SettlementCounts = {
+    hold: 0,
+    eligible: 0,
+    processing: 0,
+    settled: 0
+  };
+
+  // Server-side Pagination State
+  settlementCurrentPage = 1;
+  settlementPageSize = 20;
+  settlementTotalPages = 1;
+  settlementTotalRecords = 0;
+
+  // Detail View Modal (GET /ecom/admin/settlements/:orderId)
+  isDetailsModalOpen = false;
+  isLoadingDetails = false;
+  selectedSettlement: SellerSettlement | null = null;
+
+  // Payout Release / Record Settlement Modal (POST /ecom/admin/settlements/:orderId/settle)
   isPayoutModalOpen = false;
+  isLoadingPayoutDetails = false;
+  isSubmittingSettlement = false;
   settlementToPayout: SellerSettlement | null = null;
-  payoutModeInput: 'IMPS/NEFT' | 'UPI' | 'Razorpay Route' | 'Bank Transfer' = 'IMPS/NEFT';
-  payoutUtrInput = '';
-  payoutNotesInput = '';
+  payoutReferenceInput = '';
+  payoutAmountInput: number | string = '';
+  payoutRemarksInput = '';
+  selectedAttachments: File[] = [];
 
   // Receipt Slip Modal
   isReceiptModalOpen = false;
+  isLoadingReceipt = false;
   selectedReceipt: SellerSettlement | null = null;
 
-  constructor(private notificationService: NotificationService) {}
+  constructor(
+    private ecomService: EcomService,
+    private notificationService: NotificationService
+  ) {}
 
   ngOnInit(): void {
     this.loadSettlements();
@@ -186,24 +159,210 @@ export class SettlementsComponent implements OnInit {
   loadSettlements(isRefresh = false): void {
     if (isRefresh) {
       this.isRefreshing = true;
+    } else {
+      this.isLoading = true;
     }
-    // Settlements tab uses mock data until backend settlement endpoints are released
-    this.settlements = JSON.parse(JSON.stringify(MOCK_SETTLEMENTS));
-    this.applySettlementFilters(true);
 
-    if (isRefresh) {
-      setTimeout(() => {
+    const params: any = {
+      page: this.settlementCurrentPage,
+      per_page: this.settlementPageSize
+    };
+
+    if (this.settlementStatusFilter && this.settlementStatusFilter !== 'all') {
+      params.status = this.settlementStatusFilter;
+    }
+
+    if (this.appliedSearchQuery && this.appliedSearchQuery.trim()) {
+      params.search = this.appliedSearchQuery.trim();
+    }
+
+    this.ecomService.getAdminSettlements(params).subscribe({
+      next: (res: any) => {
+        this.isLoading = false;
         this.isRefreshing = false;
-        this.notificationService.show('Settlements data refreshed.', 'info');
-      }, 400);
+
+        const rawItems = res?.data?.items || (Array.isArray(res?.data) ? res.data : []);
+        if (Array.isArray(rawItems)) {
+          this.settlements = rawItems.map((item: any) => this.mapApiSettlement(item));
+        } else {
+          this.settlements = [];
+        }
+
+        const counts = res?.data?.counts;
+        if (counts) {
+          this.statusCounts = {
+            hold: Number(counts.hold || 0),
+            eligible: Number(counts.eligible || 0),
+            processing: Number(counts.processing || 0),
+            settled: Number(counts.settled || 0)
+          };
+        }
+
+        const pagination = res?.data?.pagination;
+        if (pagination) {
+          this.settlementCurrentPage = Number(pagination.current_page || this.settlementCurrentPage);
+          this.settlementPageSize = Number(pagination.per_page || this.settlementPageSize);
+          this.settlementTotalRecords = Number(pagination.total ?? this.settlements.length);
+          this.settlementTotalPages = Math.max(
+            1,
+            Number(pagination.last_page || Math.ceil(this.settlementTotalRecords / this.settlementPageSize))
+          );
+        } else {
+          this.settlementTotalRecords = this.settlements.length;
+          this.settlementTotalPages = 1;
+        }
+
+        this.filteredSettlements = [...this.settlements];
+        this.pagedSettlements = [...this.settlements];
+
+        if (isRefresh) {
+          this.notificationService.show('Settlements data refreshed.', 'info');
+        }
+      },
+      error: (err: any) => {
+        this.isLoading = false;
+        this.isRefreshing = false;
+        const msg = err?.error?.message || err?.message || 'Failed to load settlements list.';
+        this.notificationService.show(msg, 'error');
+        this.settlements = [];
+        this.filteredSettlements = [];
+        this.pagedSettlements = [];
+        this.settlementTotalRecords = 0;
+        this.settlementTotalPages = 1;
+      }
+    });
+  }
+
+  private mapApiSettlement(item: any): SellerSettlement {
+    const settlementObj = item.settlement || null;
+    const finalAmount = Number(item.final_amount ?? 0);
+    const sellerPayoutAmount = Number(item.seller_payout_amount ?? 0);
+    const refundedAmount = Number(item.refunded_amount ?? 0);
+    const payableAmount = Number(item.payable_amount ?? sellerPayoutAmount ?? 0);
+    const status = (item.settlement_status || item.status || 'hold').toString().toLowerCase();
+    const businessName = item.business_name || item.seller_name || '—';
+
+    const product: SettlementProduct | undefined = item.product
+      ? {
+          product_id: item.product.product_id ?? null,
+          product_name: item.product.product_name || '—',
+          quantity: Number(item.product.quantity ?? 1),
+          unit_price: Number(item.product.unit_price ?? 0),
+          gst_percent: Number(item.product.gst_percent ?? 0)
+        }
+      : undefined;
+
+    const summary: SettlementSummary | undefined = item.summary
+      ? {
+          total_amount: Number(item.summary.total_amount ?? 0),
+          product_amount: Number(item.summary.product_amount ?? 0),
+          gst_amount: Number(item.summary.gst_amount ?? 0),
+          product_total: Number(item.summary.product_total ?? 0),
+          delivery_fee: Number(item.summary.delivery_fee ?? 0),
+          platform_fee: Number(item.summary.platform_fee ?? 0),
+          seller_commission: Number(item.summary.seller_commission ?? 0),
+          platform_earning: Number(item.summary.platform_earning ?? 0),
+          commissions: Array.isArray(item.summary.commissions) ? item.summary.commissions : [],
+          seller_payout_amount: Number(item.summary.seller_payout_amount ?? 0),
+          refunded_amount: Number(item.summary.refunded_amount ?? 0),
+          payable_amount: Number(item.summary.payable_amount ?? 0)
+        }
+      : undefined;
+
+    const breakdown: SettlementBreakdownItem[] | undefined = Array.isArray(item.breakdown)
+      ? item.breakdown.map((b: any) => ({
+          key: b.key || '',
+          label: b.label || '',
+          amount: Number(b.amount ?? 0),
+          type: b.type || 'deduct'
+        }))
+      : undefined;
+
+    return {
+      id: Number(settlementObj?.id || item.order_id || item.id || 0),
+      settlementNumber:
+        settlementObj?.settlement_number ||
+        settlementObj?.reference ||
+        `SET-${item.order_id || item.id || ''}`,
+      orderId: Number(item.order_id || 0),
+      orderNumber: item.order_number || '—',
+      orderDate: item.delivered_at ? this.formatDateTime(item.delivered_at) : '—',
+      deliveredAt: item.delivered_at ? this.formatDateTime(item.delivered_at) : undefined,
+      sellerId: Number(item.seller_id || 0),
+      sellerName: item.seller_name || '—',
+      businessName,
+      workshopName: businessName,
+      customerId: Number(item.customer_id || 0),
+      customerName: item.customer_name || '—',
+      sellerPhone: item.seller_phone || '',
+      sellerBank: {
+        bankName: item.seller_bank?.bank_name || settlementObj?.bank_name || '—',
+        accountNumber: item.seller_bank?.account_number || settlementObj?.account_number || '—',
+        ifsc: item.seller_bank?.ifsc || settlementObj?.ifsc || '—',
+        upiId: item.seller_bank?.upi_id || settlementObj?.upi_id || ''
+      },
+      productName: product?.product_name || item.product_name || '',
+      product,
+      summary,
+      breakdown,
+      finalAmount,
+      sellerPayoutAmount,
+      refundedAmount,
+      payableAmount,
+      productTotal: finalAmount,
+      platformFeeDeducted: Math.max(0, finalAmount - sellerPayoutAmount),
+      payoutAmount: payableAmount,
+      status,
+      canSettle: Boolean(item.can_settle),
+      holdReason: item.hold_reason || null,
+      eligibleAt: item.settlement_eligible_at ? this.formatDateTime(item.settlement_eligible_at) : undefined,
+      settledAt: item.settled_at
+        ? this.formatDateTime(item.settled_at)
+        : settlementObj?.settled_at
+          ? this.formatDateTime(settlementObj.settled_at)
+          : undefined,
+      settlement: settlementObj,
+      payoutDetails: settlementObj
+        ? {
+            payoutMode: settlementObj.payout_mode || settlementObj.payment_mode || 'Bank Transfer / UTR',
+            utrNumber: settlementObj.reference || settlementObj.utr_number || '—',
+            amount: Number(settlementObj.amount ?? payableAmount),
+            processedBy: settlementObj.processed_by || settlementObj.settled_by?.name || 'Admin',
+            notes: settlementObj.remarks || settlementObj.notes || '',
+            processedAt: item.settled_at
+              ? this.formatDateTime(item.settled_at)
+              : settlementObj.settled_at
+                ? this.formatDateTime(settlementObj.settled_at)
+                : '—',
+            attachments: Array.isArray(settlementObj.attachments) ? settlementObj.attachments : []
+          }
+        : undefined
+    };
+  }
+
+  private updateItemInList(updated: SellerSettlement): void {
+    const idx = this.settlements.findIndex(s => s.orderId === updated.orderId);
+    if (idx !== -1) {
+      this.settlements[idx] = updated;
+      this.filteredSettlements = [...this.settlements];
+      this.pagedSettlements = [...this.settlements];
     }
   }
 
   // ==========================================================
-  // METRICS & KPIS
+  // METRICS & COUNTS
   // ==========================================================
+  get totalAllCount(): number {
+    const sum =
+      (this.statusCounts.hold || 0) +
+      (this.statusCounts.eligible || 0) +
+      (this.statusCounts.processing || 0) +
+      (this.statusCounts.settled || 0);
+    return sum > 0 ? sum : this.settlementTotalRecords;
+  }
+
   get pendingSettlementsCount(): number {
-    return this.settlements.filter(s => s.status === 'eligible').length;
+    return this.statusCounts.eligible;
   }
 
   get pendingSettlementsAmount(): number {
@@ -220,57 +379,55 @@ export class SettlementsComponent implements OnInit {
 
   get totalHeldAmount(): number {
     return this.settlements
-      .filter(s => s.status === 'held')
+      .filter(s => s.status === 'hold' || s.status === 'held')
       .reduce((acc, s) => acc + (s.payoutAmount || 0), 0);
   }
 
   // ==========================================================
-  // FILTERING & PAGINATION
+  // FILTERING, SEARCH & SERVER PAGINATION
   // ==========================================================
   setSettlementStatusFilter(status: string): void {
+    if (this.settlementStatusFilter === status) return;
     this.settlementStatusFilter = status;
-    this.applySettlementFilters(true);
+    this.settlementCurrentPage = 1;
+    this.loadSettlements();
   }
 
-  applySettlementFilters(resetPage = false): void {
-    if (resetPage) {
-      this.settlementCurrentPage = 1;
-    }
+  onSearch(): void {
+    this.appliedSearchQuery = this.settlementSearchQuery ? this.settlementSearchQuery.trim() : '';
+    this.isSearchApplied = !!this.appliedSearchQuery;
+    this.settlementCurrentPage = 1;
+    this.loadSettlements();
+  }
 
-    let result = [...this.settlements];
+  onResetFilters(): void {
+    this.settlementSearchQuery = '';
+    this.appliedSearchQuery = '';
+    this.isSearchApplied = false;
+    this.settlementStatusFilter = 'all';
+    this.settlementCurrentPage = 1;
+    this.loadSettlements();
+  }
 
-    if (this.settlementStatusFilter !== 'all') {
-      result = result.filter(s => s.status === this.settlementStatusFilter);
-    }
+  onPageSizeChange(newSize: any): void {
+    this.settlementPageSize = Number(newSize);
+    this.settlementCurrentPage = 1;
+    this.loadSettlements();
+  }
 
-    if (this.settlementSearchQuery && this.settlementSearchQuery.trim()) {
-      const q = this.settlementSearchQuery.trim().toLowerCase();
-      result = result.filter(s =>
-        s.settlementNumber.toLowerCase().includes(q) ||
-        s.orderNumber.toLowerCase().includes(q) ||
-        s.workshopName.toLowerCase().includes(q) ||
-        s.sellerName.toLowerCase().includes(q) ||
-        s.sellerPhone.toLowerCase().includes(q) ||
-        s.sellerBank.bankName.toLowerCase().includes(q) ||
-        s.sellerBank.accountNumber.toLowerCase().includes(q)
-      );
-    }
+  get paginationFrom(): number {
+    if (this.settlementTotalRecords === 0) return 0;
+    return (this.settlementCurrentPage - 1) * this.settlementPageSize + 1;
+  }
 
-    this.filteredSettlements = result;
-    this.settlementTotalPages = Math.max(1, Math.ceil(this.filteredSettlements.length / this.settlementPageSize));
-    if (this.settlementCurrentPage > this.settlementTotalPages) {
-      this.settlementCurrentPage = this.settlementTotalPages;
-    }
-
-    const start = (this.settlementCurrentPage - 1) * this.settlementPageSize;
-    this.pagedSettlements = this.filteredSettlements.slice(start, start + this.settlementPageSize);
+  get paginationTo(): number {
+    return Math.min(this.settlementCurrentPage * this.settlementPageSize, this.settlementTotalRecords);
   }
 
   goToSettlementPage(page: number): void {
     if (page < 1 || page > this.settlementTotalPages || page === this.settlementCurrentPage) return;
     this.settlementCurrentPage = page;
-    const start = (this.settlementCurrentPage - 1) * this.settlementPageSize;
-    this.pagedSettlements = this.filteredSettlements.slice(start, start + this.settlementPageSize);
+    this.loadSettlements();
   }
 
   getSettlementPageNumbers(): (number | string)[] {
@@ -297,56 +454,160 @@ export class SettlementsComponent implements OnInit {
   }
 
   // ==========================================================
-  // MODAL ACTIONS: PAYOUT RELEASE
+  // MODAL ACTIONS: VIEW SETTLEMENT DETAILS (GET /settlements/:id)
+  // ==========================================================
+  openDetailsModal(settlement: SellerSettlement, event?: Event): void {
+    if (event) event.stopPropagation();
+    this.selectedSettlement = settlement;
+    this.isDetailsModalOpen = true;
+    this.isLoadingDetails = true;
+
+    this.ecomService.getAdminSettlementDetails(settlement.orderId).subscribe({
+      next: (res: any) => {
+        this.isLoadingDetails = false;
+        const data = res?.data?.item || res?.data || res;
+        if (data && typeof data === 'object') {
+          const mapped = this.mapApiSettlement(data);
+          this.selectedSettlement = mapped;
+          this.updateItemInList(mapped);
+        }
+      },
+      error: (err: any) => {
+        this.isLoadingDetails = false;
+        const msg = err?.error?.message || err?.message || 'Failed to fetch settlement details.';
+        this.notificationService.show(msg, 'error');
+      }
+    });
+  }
+
+  closeDetailsModal(): void {
+    this.isDetailsModalOpen = false;
+    this.selectedSettlement = null;
+  }
+
+  openSettleFromDetails(): void {
+    if (!this.selectedSettlement) return;
+    const target = this.selectedSettlement;
+    this.closeDetailsModal();
+    this.openPayoutModal(target);
+  }
+
+  // ==========================================================
+  // MODAL ACTIONS: RECORD SETTLEMENT (POST /settlements/:id/settle)
   // ==========================================================
   openPayoutModal(settlement: SellerSettlement, event?: Event): void {
     if (event) event.stopPropagation();
     this.settlementToPayout = settlement;
-    this.payoutModeInput = 'IMPS/NEFT';
-    this.payoutUtrInput = `UTR${Date.now().toString().slice(-8)}`;
-    this.payoutNotesInput = 'Batch Payout via Banking API';
+    this.payoutReferenceInput = '';
+    this.payoutAmountInput = settlement.payableAmount;
+    this.payoutRemarksInput = '';
+    this.selectedAttachments = [];
     this.isPayoutModalOpen = true;
+
+    // Load latest detailed breakdown (product, summary, breakdown, seller_phone)
+    this.isLoadingPayoutDetails = true;
+    this.ecomService.getAdminSettlementDetails(settlement.orderId).subscribe({
+      next: (res: any) => {
+        this.isLoadingPayoutDetails = false;
+        const data = res?.data?.item || res?.data || res;
+        if (data && typeof data === 'object') {
+          const mapped = this.mapApiSettlement(data);
+          this.settlementToPayout = mapped;
+          this.payoutAmountInput = mapped.payableAmount;
+          this.updateItemInList(mapped);
+        }
+      },
+      error: () => {
+        this.isLoadingPayoutDetails = false;
+      }
+    });
   }
 
   closePayoutModal(): void {
+    if (this.isSubmittingSettlement) return;
     this.isPayoutModalOpen = false;
     this.settlementToPayout = null;
+    this.selectedAttachments = [];
+  }
+
+  onAttachmentFilesSelected(event: Event): void {
+    const input = event.target as HTMLInputElement;
+    if (!input.files || input.files.length === 0) return;
+
+    const files = Array.from(input.files);
+    this.selectedAttachments = [...this.selectedAttachments, ...files];
+    input.value = '';
+  }
+
+  removeAttachment(index: number): void {
+    this.selectedAttachments.splice(index, 1);
+  }
+
+  formatFileSize(bytes: number): string {
+    if (!bytes) return '0 B';
+    if (bytes < 1024) return `${bytes} B`;
+    if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(1)} KB`;
+    return `${(bytes / (1024 * 1024)).toFixed(2)} MB`;
   }
 
   confirmPayoutRelease(): void {
-    if (!this.settlementToPayout) return;
+    if (!this.settlementToPayout || this.isSubmittingSettlement) return;
 
-    if (!this.payoutUtrInput.trim()) {
-      this.notificationService.show('Please provide a UTR or Transaction reference number.', 'error');
+    const reference = this.payoutReferenceInput.trim();
+    const amountNum = Number(this.payoutAmountInput);
+    const remarks = this.payoutRemarksInput.trim();
+
+    if (!reference) {
+      this.notificationService.show('Please provide a UTR / Transaction reference number.', 'error');
       return;
     }
 
-    const settlement = this.settlementToPayout;
-    const nowStr = this.formatCurrentDateTime();
-
-    settlement.status = 'settled';
-    settlement.settledAt = nowStr;
-    settlement.payoutDetails = {
-      payoutMode: this.payoutModeInput,
-      utrNumber: this.payoutUtrInput.trim(),
-      processedBy: 'Super Admin',
-      notes: this.payoutNotesInput.trim() || 'Disbursed via Admin Portal',
-      processedAt: nowStr
-    };
-
-    const idx = this.settlements.findIndex(s => s.id === settlement.id);
-    if (idx !== -1) {
-      this.settlements[idx] = settlement;
+    if (!amountNum || isNaN(amountNum) || amountNum <= 0) {
+      this.notificationService.show('Please enter a valid settlement amount greater than 0.', 'error');
+      return;
     }
 
-    this.applySettlementFilters();
+    const formData = new FormData();
+    formData.append('reference', reference);
+    formData.append('amount', String(amountNum));
+    if (remarks) {
+      formData.append('remarks', remarks);
+    }
+    this.selectedAttachments.forEach(file => {
+      formData.append('attachments[]', file, file.name);
+    });
 
-    this.notificationService.show(
-      `Payout of ₹${settlement.payoutAmount.toFixed(2)} transferred to ${settlement.workshopName}! UTR: ${this.payoutUtrInput}`,
-      'success'
-    );
+    const orderId = this.settlementToPayout.orderId;
+    this.isSubmittingSettlement = true;
 
-    this.closePayoutModal();
+    this.ecomService.settleAdminSettlement(orderId, formData).subscribe({
+      next: (res: any) => {
+        this.isSubmittingSettlement = false;
+        const msg =
+          res?.message ||
+          `Settlement of ₹${amountNum.toFixed(2)} recorded for ${this.settlementToPayout?.orderNumber}!`;
+        this.notificationService.show(msg, 'success');
+        this.isPayoutModalOpen = false;
+        this.settlementToPayout = null;
+        this.selectedAttachments = [];
+        this.loadSettlements();
+      },
+      error: (err: any) => {
+        this.isSubmittingSettlement = false;
+        let msg = err?.error?.message || err?.message || 'Failed to record settlement.';
+        const errorsObj = err?.errors || err?.error?.errors;
+        if (errorsObj && typeof errorsObj === 'object') {
+          const firstKey = Object.keys(errorsObj)[0];
+          const firstVal = firstKey ? errorsObj[firstKey] : null;
+          if (Array.isArray(firstVal) && firstVal.length > 0) {
+            msg = firstVal[0];
+          } else if (typeof firstVal === 'string') {
+            msg = firstVal;
+          }
+        }
+        this.notificationService.show(msg, 'error');
+      }
+    });
   }
 
   // ==========================================================
@@ -356,6 +617,22 @@ export class SettlementsComponent implements OnInit {
     if (event) event.stopPropagation();
     this.selectedReceipt = settlement;
     this.isReceiptModalOpen = true;
+    this.isLoadingReceipt = true;
+
+    this.ecomService.getAdminSettlementDetails(settlement.orderId).subscribe({
+      next: (res: any) => {
+        this.isLoadingReceipt = false;
+        const data = res?.data?.item || res?.data || res;
+        if (data && typeof data === 'object') {
+          const mapped = this.mapApiSettlement(data);
+          this.selectedReceipt = mapped;
+          this.updateItemInList(mapped);
+        }
+      },
+      error: () => {
+        this.isLoadingReceipt = false;
+      }
+    });
   }
 
   closeReceiptModal(): void {
@@ -370,17 +647,38 @@ export class SettlementsComponent implements OnInit {
   }
 
   getSettlementStatusBadgeClass(status: string): string {
-    switch (status) {
+    switch ((status || '').toLowerCase()) {
       case 'eligible':
         return 'bg-emerald-100 text-emerald-800 border border-emerald-200';
       case 'settled':
         return 'bg-indigo-100 text-indigo-800 border border-indigo-200';
+      case 'processing':
+        return 'bg-sky-100 text-sky-800 border border-sky-200';
+      case 'hold':
       case 'held':
         return 'bg-amber-100 text-amber-800 border border-amber-200';
       case 'disputed':
         return 'bg-rose-100 text-rose-800 border border-rose-200';
       default:
         return 'bg-slate-100 text-slate-700 border border-slate-200';
+    }
+  }
+
+  formatDateTime(dateStr?: string | null): string {
+    if (!dateStr) return '—';
+    try {
+      const d = new Date(dateStr);
+      if (isNaN(d.getTime())) return dateStr;
+      return d.toLocaleString('en-IN', {
+        day: '2-digit',
+        month: 'short',
+        year: 'numeric',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      });
+    } catch {
+      return dateStr;
     }
   }
 

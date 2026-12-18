@@ -13,6 +13,13 @@ export interface DeliveryLocation {
   pincode?: string;
 }
 
+export interface QuotationDimensions {
+  weight_kg: number;
+  length_cm: number;
+  breadth_cm: number;
+  height_cm: number;
+}
+
 export interface PurchaseQuotation {
   id?: number | string;
   unitPrice: number;
@@ -21,6 +28,8 @@ export interface PurchaseQuotation {
   productAmount: number;
   gstTax: number;
   finalPayable: number;
+  product?: QuotationDimensions;
+  package?: QuotationDimensions;
   notes?: string;
   remarks?: string;
   submittedAt?: string;
@@ -82,10 +91,17 @@ export class PurchaseRequestsComponent implements OnInit {
   selectedRequest: PurchaseRequestItem | null = null;
   isSubmittingQuote = false;
 
-  // Quotation Form Inputs (aligned with API: unit_price, gst_percent, delivery_fee, notes)
+  // Quotation Form Inputs (aligned with API: unit_price, gst_percent, product, package, notes)
   quoteUnitPrice: number | string = '';
   quoteGstPercent: number | string = 18;
-  quoteDeliveryFee: number | string = 40;
+  productWeightKg: number | string = '';
+  productLengthCm: number | string = '';
+  productBreadthCm: number | string = '';
+  productHeightCm: number | string = '';
+  packageWeightKg: number | string = '';
+  packageLengthCm: number | string = '';
+  packageBreadthCm: number | string = '';
+  packageHeightCm: number | string = '';
   quoteNotes = '';
 
   constructor(
@@ -233,6 +249,22 @@ export class PurchaseRequestsComponent implements OnInit {
         productAmount: prodAmt,
         gstTax: gstAmt,
         finalPayable: prodAmt + gstAmt + delFee,
+        product: myQ.product
+          ? {
+              weight_kg: Number(myQ.product.weight_kg || 0),
+              length_cm: Number(myQ.product.length_cm || 0),
+              breadth_cm: Number(myQ.product.breadth_cm || 0),
+              height_cm: Number(myQ.product.height_cm || 0)
+            }
+          : undefined,
+        package: myQ.package
+          ? {
+              weight_kg: Number(myQ.package.weight_kg || 0),
+              length_cm: Number(myQ.package.length_cm || 0),
+              breadth_cm: Number(myQ.package.breadth_cm || 0),
+              height_cm: Number(myQ.package.height_cm || 0)
+            }
+          : undefined,
         notes: myQ.notes || '',
         remarks: myQ.notes || '',
         submittedAt: myQ.created_at ? new Date(myQ.created_at).toLocaleString('en-IN', {
@@ -318,8 +350,22 @@ export class PurchaseRequestsComponent implements OnInit {
   // ==========================================
 
   get isQuoteValid(): boolean {
-    const num = Number(this.quoteUnitPrice);
-    return !isNaN(num) && num > 0;
+    const unitPrice = Number(this.quoteUnitPrice);
+    const dims = [
+      this.productWeightKg,
+      this.productLengthCm,
+      this.productBreadthCm,
+      this.productHeightCm,
+      this.packageWeightKg,
+      this.packageLengthCm,
+      this.packageBreadthCm,
+      this.packageHeightCm
+    ];
+    const allDimsValid = dims.every(v => {
+      const n = Number(v);
+      return v !== '' && v !== null && !isNaN(n) && n > 0;
+    });
+    return !isNaN(unitPrice) && unitPrice > 0 && allDimsValid;
   }
 
   get productAmount(): number {
@@ -336,8 +382,11 @@ export class PurchaseRequestsComponent implements OnInit {
   get finalPayable(): number {
     const prodAmt = this.productAmount;
     const tax = this.quoteGstTax;
-    const delivery = Number(this.quoteDeliveryFee) || 0;
-    return prodAmt + tax + delivery;
+    const existingDelivery =
+      this.selectedRequest?.status === 'Quotation Submitted'
+        ? (this.selectedRequest?.quotation?.deliveryFee || 0)
+        : 0;
+    return prodAmt + tax + existingDelivery;
   }
 
   openQuoteModal(request: PurchaseRequestItem): void {
@@ -347,13 +396,27 @@ export class PurchaseRequestsComponent implements OnInit {
       // Existing quotation review
       this.quoteUnitPrice = request.quotation.unitPrice;
       this.quoteGstPercent = request.quotation.gstPercent;
-      this.quoteDeliveryFee = request.quotation.deliveryFee;
+      this.productWeightKg = request.quotation.product?.weight_kg ?? '';
+      this.productLengthCm = request.quotation.product?.length_cm ?? '';
+      this.productBreadthCm = request.quotation.product?.breadth_cm ?? '';
+      this.productHeightCm = request.quotation.product?.height_cm ?? '';
+      this.packageWeightKg = request.quotation.package?.weight_kg ?? '';
+      this.packageLengthCm = request.quotation.package?.length_cm ?? '';
+      this.packageBreadthCm = request.quotation.package?.breadth_cm ?? '';
+      this.packageHeightCm = request.quotation.package?.height_cm ?? '';
       this.quoteNotes = request.quotation.notes || request.quotation.remarks || '';
     } else {
       // New quotation form defaults
       this.quoteUnitPrice = '';
       this.quoteGstPercent = 18;
-      this.quoteDeliveryFee = 40;
+      this.productWeightKg = '';
+      this.productLengthCm = '';
+      this.productBreadthCm = '';
+      this.productHeightCm = '';
+      this.packageWeightKg = '';
+      this.packageLengthCm = '';
+      this.packageBreadthCm = '';
+      this.packageHeightCm = '';
       this.quoteNotes = '';
     }
 
@@ -381,9 +444,33 @@ export class PurchaseRequestsComponent implements OnInit {
       return;
     }
 
-    const delFee = Number(this.quoteDeliveryFee);
-    if (isNaN(delFee) || delFee < 0) {
-      this.notificationService.show('Please enter a valid delivery fee (0 or greater).', 'error');
+    const prodWeight = Number(this.productWeightKg);
+    const prodLength = Number(this.productLengthCm);
+    const prodBreadth = Number(this.productBreadthCm);
+    const prodHeight = Number(this.productHeightCm);
+
+    if (
+      !prodWeight || isNaN(prodWeight) || prodWeight <= 0 ||
+      !prodLength || isNaN(prodLength) || prodLength <= 0 ||
+      !prodBreadth || isNaN(prodBreadth) || prodBreadth <= 0 ||
+      !prodHeight || isNaN(prodHeight) || prodHeight <= 0
+    ) {
+      this.notificationService.show('Please enter valid product weight and dimensions (greater than 0).', 'error');
+      return;
+    }
+
+    const pkgWeight = Number(this.packageWeightKg);
+    const pkgLength = Number(this.packageLengthCm);
+    const pkgBreadth = Number(this.packageBreadthCm);
+    const pkgHeight = Number(this.packageHeightCm);
+
+    if (
+      !pkgWeight || isNaN(pkgWeight) || pkgWeight <= 0 ||
+      !pkgLength || isNaN(pkgLength) || pkgLength <= 0 ||
+      !pkgBreadth || isNaN(pkgBreadth) || pkgBreadth <= 0 ||
+      !pkgHeight || isNaN(pkgHeight) || pkgHeight <= 0
+    ) {
+      this.notificationService.show('Please enter valid package weight and dimensions (greater than 0).', 'error');
       return;
     }
 
@@ -392,7 +479,18 @@ export class PurchaseRequestsComponent implements OnInit {
     const payload = {
       unit_price: unitPriceNum,
       gst_percent: gstPct,
-      delivery_fee: delFee,
+      product: {
+        weight_kg: prodWeight,
+        length_cm: prodLength,
+        breadth_cm: prodBreadth,
+        height_cm: prodHeight
+      },
+      package: {
+        weight_kg: pkgWeight,
+        length_cm: pkgLength,
+        breadth_cm: pkgBreadth,
+        height_cm: pkgHeight
+      },
       notes: (this.quoteNotes || '').trim()
     };
 
