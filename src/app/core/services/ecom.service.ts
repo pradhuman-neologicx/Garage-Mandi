@@ -464,6 +464,56 @@ export class EcomService {
   }
 
   /**
+   * GET /api/v1/ecom/admin/cod-remittances
+   * Query params: short (0|1), q, from, to, sort (remitted_on|amount|created_at), direction (asc|desc), per_page, page
+   */
+  getAdminCodRemittances(params?: any): Observable<any> {
+    let path = 'ecom/admin/cod-remittances';
+    if (params) {
+      const cleanParams: any = {};
+      Object.keys(params).forEach(k => {
+        if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
+          cleanParams[k] = params[k];
+        }
+      });
+      const query = new URLSearchParams(cleanParams).toString();
+      if (query) {
+        path += `?${query}`;
+      }
+    }
+    return this.apiService.get(path, this.getAdminHeaders());
+  }
+
+  /**
+   * GET /api/v1/ecom/admin/cod-remittances/pending
+   * Query params: overdue (0|1), seller_id, q, from, to, sort (cod_collected_at|cod_amount|order_number), direction (asc|desc), per_page, page
+   */
+  getAdminPendingCodRemittances(params?: any): Observable<any> {
+    let path = 'ecom/admin/cod-remittances/pending';
+    if (params) {
+      const cleanParams: any = {};
+      Object.keys(params).forEach(k => {
+        if (params[k] !== undefined && params[k] !== null && params[k] !== '') {
+          cleanParams[k] = params[k];
+        }
+      });
+      const query = new URLSearchParams(cleanParams).toString();
+      if (query) {
+        path += `?${query}`;
+      }
+    }
+    return this.apiService.get(path, this.getAdminHeaders());
+  }
+
+  /**
+   * GET /api/v1/ecom/admin/cod-remittances/:id
+   * Fetch single COD remittance details
+   */
+  getAdminCodRemittanceDetails(id: string | number): Observable<any> {
+    return this.apiService.get(`ecom/admin/cod-remittances/${id}`, this.getAdminHeaders());
+  }
+
+  /**
    * GET /api/v1/ecom/admin/platform-fee
    * Query params: search, charged_to, is_active, direction, per_page, page
    */

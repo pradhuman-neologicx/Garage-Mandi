@@ -21,7 +21,6 @@ import { ReferralTrackingComponent } from './admin/referral-tracking/referral-tr
 import { MastersComponent } from './admin/masters/masters.component';
 import { DepartmentComponent } from './admin/masters/department/department.component';
 import { CategoryManagementComponent } from './admin/category-management/category-management.component';
-import { CodConfigComponent } from './admin/cod-config/cod-config.component';
 
 const routes: Routes = [
   {
@@ -321,7 +320,12 @@ const routes: Routes = [
       },
       {
         path: 'cod-config',
-        component: CodConfigComponent,
+        loadComponent: () => import('./admin/cod-config/cod-config.component').then(m => m.CodConfigComponent),
+        canActivate: [AuthGuard],
+      },
+      {
+        path: 'cod-remittances',
+        loadComponent: () => import('./admin/cod-remittances/cod-remittances.component').then(m => m.CodRemittancesComponent),
         canActivate: [AuthGuard],
       },
     ],

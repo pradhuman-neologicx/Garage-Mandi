@@ -1,5 +1,7 @@
 import { Component, OnInit } from '@angular/core';
-import { FormBuilder, FormGroup, Validators } from '@angular/forms';
+import { CommonModule } from '@angular/common';
+import { FormBuilder, FormGroup, ReactiveFormsModule, Validators } from '@angular/forms';
+import { RouterModule } from '@angular/router';
 import { EcomService } from 'src/app/core/services/ecom.service';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
 
@@ -12,6 +14,8 @@ export interface CodSettings {
 
 @Component({
   selector: 'app-cod-config',
+  standalone: true,
+  imports: [CommonModule, ReactiveFormsModule, RouterModule],
   templateUrl: './cod-config.component.html',
   styleUrl: './cod-config.component.scss'
 })

@@ -1,0 +1,809 @@
+<div class="container-fluid min-h-screen font-sans pb-8">
+
+  <!-- ========================================================== -->
+  <!-- PAGE HEADER & NAVIGATION -->
+  <!-- ========================================================== -->
+  <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-5">
+    <div>
+      <nav class="flex items-center gap-2 text-xs text-slate-500 mb-1.5 font-medium">
+        <a routerLink="/admin/dashboard" class="hover:text-emerald-600 transition-colors">Admin</a>
+        <i class="fa-solid fa-chevron-right text-[10px] text-slate-400"></i>
+        <a routerLink="/admin/ecom" class="hover:text-emerald-600 transition-colors">E-Commerce</a>
+        <i class="fa-solid fa-chevron-right text-[10px] text-slate-400"></i>
+        <span class="text-slate-900 font-bold">COD Remittances</span>
+      </nav>
+      <div class="flex items-center gap-2 mb-1">
+        <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-pulse"></span>
+        <span class="text-xs font-bold uppercase tracking-wider text-emerald-700">Cash on Delivery Reconciliation</span>
+      </div>
+      <h2 class="text-2xl sm:text-3xl font-black text-slate-900 tracking-tight">
+        COD Remittances
+      </h2>
+      <p class="text-xs sm:text-sm text-slate-500 mt-1 max-w-2xl">
+        Track completed courier remittances, inspect short payments, and monitor pending COD amounts owed.
+      </p>
+    </div>
+
+    <div class="flex items-center gap-2 shrink-0">
+      <button type="button" (click)="refreshActiveTab()"
+        [disabled]="isLoadingAll || isRefreshingAll || isLoadingPending || isRefreshingPending"
+        class="px-4 py-2.5 rounded-xl bg-white hover:bg-slate-50 border border-slate-200 text-slate-700 font-bold text-xs flex items-center gap-1.5 shadow-2xs transition-all active:scale-95 disabled:opacity-60">
+        <i class="fa-solid fa-rotate text-xs"
+          [ngClass]="{ 'fa-spin': (activeTab === 'all' && isRefreshingAll) || (activeTab === 'pending' && isRefreshingPending) }"></i>
+        <span>Refresh</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- ========================================================== -->
+  <!-- KPI SUMMARY CARDS -->
+  <!-- ========================================================== -->
+  <div class="grid grid-cols-2 lg:grid-cols-4 gap-3 sm:gap-4 mb-5">
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+      <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 block">Total Remittances</span>
+      <div class="mt-1.5 text-2xl font-black text-slate-900">{{ allPagination.total }}</div>
+      <span class="text-[11px] text-slate-500">Completed records</span>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+      <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 block">Remitted Amount</span>
+      <div class="mt-1.5 text-2xl font-black text-emerald-700">₹{{ totalRemittedAmount | number:'1.2-2' }}</div>
+      <span class="text-[11px] text-slate-500">{{ hasAllSummaryTotal ? 'Total remitted' : 'On current page' }}</span>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+      <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 block">Short Payments</span>
+      <div class="mt-1.5 text-2xl font-black" [ngClass]="shortRemittancesCount > 0 ? 'text-rose-600' : 'text-slate-700'">
+        {{ shortRemittancesCount }}
+      </div>
+      <span class="text-[11px] text-slate-500">{{ allSummary?.short_count !== undefined ? 'Total flagged' : 'On current page' }}</span>
+    </div>
+
+    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-2xs">
+      <span class="text-[11px] font-black uppercase tracking-wider text-slate-400 block">Pending COD Orders</span>
+      <div class="mt-1.5 text-2xl font-black text-amber-600">{{ pendingPagination.total }}</div>
+      <span class="text-[11px] text-slate-500">
+        {{ hasPendingSummaryTotal ? ('₹' + (totalPendingAmount | number:'1.0-2') + ' owed') : 'Awaiting remittance' }}
+      </span>
+    </div>
+  </div>
+
+  <!-- ========================================================== -->
+  <!-- TABS: ALL REMITTANCES vs PENDING (OWED BY FYND) -->
+  <!-- ========================================================== -->
+  <div class="inline-flex items-center gap-1.5 bg-white p-1.5 rounded-2xl border border-slate-200 shadow-2xs mb-4">
+    <button type="button" (click)="switchTab('all')"
+      [ngClass]="activeTab === 'all' ? 'bg-slate-900 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'"
+      class="px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2">
+      <i class="fa-solid fa-building-columns text-[11px]"></i>
+      <span>All Remittances</span>
+      <span class="px-2 py-0.5 rounded-full text-[10px]"
+        [ngClass]="activeTab === 'all' ? 'bg-white/20 text-white' : 'bg-slate-200 text-slate-700'">
+        {{ allPagination.total }}
+      </span>
+    </button>
+
+    <button type="button" (click)="switchTab('pending')"
+      [ngClass]="activeTab === 'pending' ? 'bg-amber-600 text-white shadow-xs' : 'text-slate-600 hover:bg-slate-100'"
+      class="px-4 py-2 rounded-xl text-xs font-black transition-all flex items-center gap-2">
+      <i class="fa-solid fa-clock text-[11px]"></i>
+      <span>Pending (Owed)</span>
+      <span class="px-2 py-0.5 rounded-full text-[10px]"
+        [ngClass]="activeTab === 'pending' ? 'bg-white/20 text-white' : 'bg-amber-100 text-amber-800'">
+        {{ pendingPagination.total }}
+      </span>
+    </button>
+  </div>
+
+  <!-- ========================================================== -->
+  <!-- TAB 1: ALL REMITTANCES (GET /cod-remittances) -->
+  <!-- ========================================================== -->
+  <div *ngIf="activeTab === 'all'" class="space-y-4">
+
+    <!-- Filters Toolbar -->
+    <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-2xs space-y-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Short payment pills -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" (click)="setAllShortFilter('')"
+            [ngClass]="allShortFilter === '' ? 'bg-slate-900 text-white font-bold shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium'"
+            class="px-3 py-1.5 rounded-lg text-xs transition-all">
+            All
+          </button>
+          <button type="button" (click)="setAllShortFilter('0')"
+            [ngClass]="allShortFilter === '0' ? 'bg-emerald-600 text-white font-bold shadow-xs' : 'bg-emerald-50 hover:bg-emerald-100 text-emerald-800 font-medium'"
+            class="px-3 py-1.5 rounded-lg text-xs transition-all">
+            Full Payment
+          </button>
+          <button type="button" (click)="setAllShortFilter('1')"
+            [ngClass]="allShortFilter === '1' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'bg-rose-50 hover:bg-rose-100 text-rose-800 font-medium'"
+            class="px-3 py-1.5 rounded-lg text-xs transition-all">
+            Short Payment
+          </button>
+        </div>
+
+        <!-- Search input -->
+        <div class="flex items-center gap-2 w-full lg:w-auto">
+          <div class="relative flex-1 lg:w-72">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" [(ngModel)]="allSearchQuery" (keyup.enter)="onAllSearch()"
+              placeholder="Search by UTR or AWB..."
+              class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-emerald-500/20 focus:border-emerald-500" />
+          </div>
+          <button type="button" (click)="onAllSearch()"
+            class="px-4 py-2 bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-bold rounded-xl transition-all active:scale-95 shrink-0">
+            Search
+          </button>
+          <button *ngIf="hasAllFilters" type="button" (click)="resetAllFilters()"
+            class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all shrink-0">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Date Range & Sort Row -->
+      <div class="flex flex-wrap items-center gap-2.5 pt-2.5 border-t border-slate-100 text-xs">
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-500 font-semibold">From:</span>
+          <input type="date" [(ngModel)]="allFromDate" (change)="onAllDateOrSortChange()"
+            class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-500 font-semibold">To:</span>
+          <input type="date" [(ngModel)]="allToDate" (change)="onAllDateOrSortChange()"
+            class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-emerald-500" />
+        </div>
+        <div class="flex items-center gap-1.5 sm:ml-auto">
+          <span class="text-slate-500 font-semibold">Sort:</span>
+          <select [(ngModel)]="allSort" (change)="onAllDateOrSortChange()"
+            class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:outline-none cursor-pointer">
+            <option value="remitted_on">Remitted On</option>
+            <option value="amount">Amount</option>
+            <option value="created_at">Created At</option>
+          </select>
+          <button type="button" (click)="toggleAllDirection()"
+            class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 flex items-center gap-1"
+            [title]="'Sort ' + (allDirection === 'desc' ? 'descending' : 'ascending')">
+            <i class="fa-solid" [ngClass]="allDirection === 'desc' ? 'fa-arrow-down-wide-short' : 'fa-arrow-up-short-wide'"></i>
+            <span class="uppercase">{{ allDirection }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error Banner -->
+    <div *ngIf="!isLoadingAll && allError"
+      class="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2.5 text-rose-800 font-semibold">
+        <i class="fa-solid fa-circle-exclamation text-rose-600"></i>
+        <span>{{ allError }}</span>
+      </div>
+      <button type="button" (click)="loadAllRemittances()"
+        class="px-3 py-1.5 bg-rose-600 text-white rounded-lg font-bold">Retry</button>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <div *ngIf="isLoadingAll" class="bg-white rounded-2xl border border-slate-200 p-8 space-y-4 animate-pulse">
+      <div class="h-6 bg-slate-200 rounded-lg w-1/4"></div>
+      <div class="h-12 bg-slate-100 rounded-xl w-full"></div>
+      <div class="h-12 bg-slate-100 rounded-xl w-full"></div>
+      <div class="h-12 bg-slate-100 rounded-xl w-full"></div>
+    </div>
+
+    <!-- Empty State -->
+    <div *ngIf="!isLoadingAll && !allError && remittances.length === 0"
+      class="bg-white rounded-2xl p-12 border border-slate-200 text-center shadow-2xs">
+      <div class="w-16 h-16 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3 text-2xl">
+        <i class="fa-solid fa-building-columns"></i>
+      </div>
+      <h4 class="text-base font-bold text-slate-800">No COD remittances found</h4>
+      <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+        No remittance records match your current search or filters.
+      </p>
+      <button *ngIf="hasAllFilters" type="button" (click)="resetAllFilters()"
+        class="mt-3 px-4 py-1.5 rounded-xl bg-emerald-50 hover:bg-emerald-100 text-emerald-700 text-xs font-bold">
+        Reset Filters
+      </button>
+    </div>
+
+    <!-- Desktop Table -->
+    <div *ngIf="!isLoadingAll && remittances.length > 0"
+      class="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs sm:text-sm text-slate-700">
+          <thead class="bg-slate-50/90 text-slate-600 uppercase text-[11px] font-black border-b border-slate-200 tracking-wider">
+            <tr>
+              <th class="py-3.5 px-4">UTR / ID</th>
+              <th class="py-3.5 px-4">AWB / Order</th>
+              <th class="py-3.5 px-4">Remitted On</th>
+              <th class="py-3.5 px-4 text-right">Amount</th>
+              <th class="py-3.5 px-4 text-center">Payment Type</th>
+              <th class="py-3.5 px-4 text-right">Action</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr *ngFor="let item of remittances" (click)="openDetailsModal(item)"
+              class="hover:bg-slate-50/70 transition-colors cursor-pointer">
+              <td class="py-3.5 px-4 align-top">
+                <div class="font-mono font-bold text-slate-900 text-xs">{{ item.utr }}</div>
+                <div class="text-[11px] text-slate-400 mt-0.5">ID #{{ item.id }}</div>
+              </td>
+              <td class="py-3.5 px-4 align-top">
+                <div class="font-mono font-semibold text-slate-800 text-xs">{{ item.awb }}</div>
+                <div *ngIf="item.orderNumber" class="text-[11px] text-slate-500 mt-0.5">Order: {{ item.orderNumber }}</div>
+                <div *ngIf="!item.orderNumber && item.courierName" class="text-[11px] text-slate-500 mt-0.5">{{ item.courierName }}</div>
+                <div *ngIf="item.ordersCount && !item.orderNumber" class="text-[11px] text-slate-400 mt-0.5">{{ item.ordersCount }} orders</div>
+              </td>
+              <td class="py-3.5 px-4 align-top text-xs text-slate-700">
+                <div>{{ formatDate(item.remittedOn) }}</div>
+                <div *ngIf="item.createdAt" class="text-[11px] text-slate-400 mt-0.5">{{ formatDateTime(item.createdAt) }}</div>
+              </td>
+              <td class="py-3.5 px-4 align-top text-right">
+                <div class="text-sm font-black text-emerald-700">₹{{ item.amount | number:'1.2-2' }}</div>
+                <div *ngIf="item.expectedAmount !== null && item.expectedAmount !== item.amount"
+                  class="text-[11px] text-slate-400 mt-0.5">
+                  Expected: ₹{{ item.expectedAmount | number:'1.2-2' }}
+                </div>
+                <div *ngIf="item.shortAmount !== null && item.shortAmount > 0"
+                  class="text-[11px] font-bold text-rose-600 mt-0.5">
+                  Short: ₹{{ item.shortAmount | number:'1.2-2' }}
+                </div>
+              </td>
+              <td class="py-3.5 px-4 align-top text-center">
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wide inline-block border"
+                  [ngClass]="item.isShort
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-emerald-50 text-emerald-700 border-emerald-200'">
+                  {{ item.isShort ? 'Short' : 'Full' }}
+                </span>
+              </td>
+              <td class="py-3.5 px-4 align-top text-right whitespace-nowrap">
+                <button type="button" (click)="openDetailsModal(item, $event)"
+                  class="px-3 py-1.5 rounded-xl border border-slate-200 bg-white hover:bg-slate-50 text-slate-700 font-bold text-xs shadow-2xs active:scale-95 transition-all inline-flex items-center gap-1.5">
+                  <i class="fa-solid fa-eye text-[11px]"></i>
+                  <span>View</span>
+                </button>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Mobile Cards -->
+    <div *ngIf="!isLoadingAll && remittances.length > 0" class="md:hidden space-y-3">
+      <div *ngFor="let item of remittances" (click)="openDetailsModal(item)"
+        class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
+        <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+          <div>
+            <div class="font-mono font-black text-slate-900 text-xs">{{ item.utr }}</div>
+            <div class="text-[11px] text-slate-400">ID #{{ item.id }}</div>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border"
+            [ngClass]="item.isShort
+              ? 'bg-rose-50 text-rose-700 border-rose-200'
+              : 'bg-emerald-50 text-emerald-700 border-emerald-200'">
+            {{ item.isShort ? 'Short' : 'Full' }}
+          </span>
+        </div>
+        <div class="space-y-1 text-xs">
+          <div class="flex justify-between">
+            <span class="text-slate-400">AWB:</span>
+            <span class="font-mono font-semibold text-slate-800">{{ item.awb }}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Remitted On:</span>
+            <span class="text-slate-700">{{ formatDate(item.remittedOn) }}</span>
+          </div>
+          <div class="flex justify-between items-center pt-1 border-t border-slate-100">
+            <span class="text-slate-500 font-semibold">Amount:</span>
+            <span class="text-base font-black text-emerald-700">₹{{ item.amount | number:'1.2-2' }}</span>
+          </div>
+          <div *ngIf="item.shortAmount !== null && item.shortAmount > 0" class="flex justify-between text-rose-600 font-bold">
+            <span>Short Amount:</span>
+            <span>₹{{ item.shortAmount | number:'1.2-2' }}</span>
+          </div>
+        </div>
+        <button type="button" (click)="openDetailsModal(item, $event)"
+          class="w-full py-2 rounded-xl border border-slate-200 bg-slate-50 text-slate-700 font-bold text-xs flex items-center justify-center gap-1.5">
+          <i class="fa-solid fa-eye"></i> View Details
+        </button>
+      </div>
+    </div>
+
+    <!-- Pagination Bar -->
+    <div *ngIf="!isLoadingAll && remittances.length > 0"
+      class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="text-slate-500 font-medium">
+          Showing <strong>{{ getFrom(allPagination) }}</strong> to <strong>{{ getTo(allPagination) }}</strong> of <strong>{{ allPagination.total }}</strong> remittances
+        </span>
+        <div class="flex items-center gap-1.5 text-slate-500">
+          <span>Show:</span>
+          <select [ngModel]="allPagination.perPage" (ngModelChange)="onAllPageSizeChange($event)"
+            class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 cursor-pointer">
+            <option [ngValue]="10">10</option>
+            <option [ngValue]="20">20</option>
+            <option [ngValue]="50">50</option>
+            <option [ngValue]="100">100</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button type="button" (click)="goToAllPage(allPagination.currentPage - 1)" [disabled]="allPagination.currentPage === 1"
+          class="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 font-bold">
+          Prev
+        </button>
+        <ng-container *ngFor="let p of getPageNumbers(allPagination)">
+          <span *ngIf="p === '...'" class="px-2 text-slate-400">...</span>
+          <button *ngIf="p !== '...'" type="button" (click)="goToAllPage(+p)"
+            [ngClass]="allPagination.currentPage === p ? 'bg-emerald-600 text-white font-black shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold'"
+            class="w-8 h-8 rounded-xl flex items-center justify-center text-xs">
+            {{ p }}
+          </button>
+        </ng-container>
+        <button type="button" (click)="goToAllPage(allPagination.currentPage + 1)" [disabled]="allPagination.currentPage >= allPagination.lastPage"
+          class="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 font-bold">
+          Next
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ========================================================== -->
+  <!-- TAB 2: PENDING REMITTANCES (GET /cod-remittances/pending) -->
+  <!-- ========================================================== -->
+  <div *ngIf="activeTab === 'pending'" class="space-y-4">
+
+    <!-- Filters Toolbar -->
+    <div class="bg-white rounded-2xl p-3.5 sm:p-4 border border-slate-200 shadow-2xs space-y-3">
+      <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-3">
+        <!-- Overdue pills -->
+        <div class="flex flex-wrap items-center gap-1.5">
+          <button type="button" (click)="setPendingOverdueFilter('')"
+            [ngClass]="pendingOverdueFilter === '' ? 'bg-slate-900 text-white font-bold shadow-xs' : 'bg-slate-100 hover:bg-slate-200 text-slate-700 font-medium'"
+            class="px-3 py-1.5 rounded-lg text-xs transition-all">
+            All Pending
+          </button>
+          <button type="button" (click)="setPendingOverdueFilter('1')"
+            [ngClass]="pendingOverdueFilter === '1' ? 'bg-rose-600 text-white font-bold shadow-xs' : 'bg-rose-50 hover:bg-rose-100 text-rose-800 font-medium'"
+            class="px-3 py-1.5 rounded-lg text-xs transition-all">
+            Overdue Only
+          </button>
+          <button type="button" (click)="setPendingOverdueFilter('0')"
+            [ngClass]="pendingOverdueFilter === '0' ? 'bg-amber-600 text-white font-bold shadow-xs' : 'bg-amber-50 hover:bg-amber-100 text-amber-800 font-medium'"
+            class="px-3 py-1.5 rounded-lg text-xs transition-all">
+            Not Overdue
+          </button>
+        </div>
+
+        <!-- Search + Seller ID -->
+        <div class="flex flex-wrap sm:flex-nowrap items-center gap-2 w-full lg:w-auto">
+          <input type="text" [(ngModel)]="pendingSellerId" (keyup.enter)="onPendingSearch()"
+            placeholder="Seller ID"
+            class="w-24 px-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs text-slate-800 placeholder:text-slate-400 focus:outline-none focus:border-amber-500" />
+          <div class="relative flex-1 lg:w-64">
+            <i class="fa-solid fa-magnifying-glass absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-xs"></i>
+            <input type="text" [(ngModel)]="pendingSearchQuery" (keyup.enter)="onPendingSearch()"
+              placeholder="Order #, AWB, Seller..."
+              class="w-full pl-9 pr-3 py-2 bg-slate-50 border border-slate-200 rounded-xl text-xs sm:text-sm text-slate-800 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-amber-500/20 focus:border-amber-500" />
+          </div>
+          <button type="button" (click)="onPendingSearch()"
+            class="px-4 py-2 bg-amber-600 hover:bg-amber-700 text-white text-xs font-bold rounded-xl transition-all active:scale-95 shrink-0">
+            Search
+          </button>
+          <button *ngIf="hasPendingFilters" type="button" (click)="resetPendingFilters()"
+            class="px-3 py-2 bg-slate-100 hover:bg-slate-200 text-slate-700 text-xs font-bold rounded-xl transition-all shrink-0">
+            Reset
+          </button>
+        </div>
+      </div>
+
+      <!-- Date Range & Sort Row -->
+      <div class="flex flex-wrap items-center gap-2.5 pt-2.5 border-t border-slate-100 text-xs">
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-500 font-semibold">Collected From:</span>
+          <input type="date" [(ngModel)]="pendingFromDate" (change)="onPendingDateOrSortChange()"
+            class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-amber-500" />
+        </div>
+        <div class="flex items-center gap-1.5">
+          <span class="text-slate-500 font-semibold">To:</span>
+          <input type="date" [(ngModel)]="pendingToDate" (change)="onPendingDateOrSortChange()"
+            class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs text-slate-700 focus:outline-none focus:border-amber-500" />
+        </div>
+        <div class="flex items-center gap-1.5 sm:ml-auto">
+          <span class="text-slate-500 font-semibold">Sort:</span>
+          <select [(ngModel)]="pendingSort" (change)="onPendingDateOrSortChange()"
+            class="px-2.5 py-1.5 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 focus:outline-none cursor-pointer">
+            <option value="cod_collected_at">COD Collected At</option>
+            <option value="cod_amount">COD Amount</option>
+            <option value="order_number">Order Number</option>
+          </select>
+          <button type="button" (click)="togglePendingDirection()"
+            class="px-2.5 py-1.5 bg-slate-100 hover:bg-slate-200 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 flex items-center gap-1"
+            [title]="'Sort ' + (pendingDirection === 'desc' ? 'descending' : 'ascending')">
+            <i class="fa-solid" [ngClass]="pendingDirection === 'desc' ? 'fa-arrow-down-wide-short' : 'fa-arrow-up-short-wide'"></i>
+            <span class="uppercase">{{ pendingDirection }}</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Error Banner -->
+    <div *ngIf="!isLoadingPending && pendingError"
+      class="bg-rose-50 border border-rose-200 rounded-2xl p-4 flex items-center justify-between gap-3 text-xs">
+      <div class="flex items-center gap-2.5 text-rose-800 font-semibold">
+        <i class="fa-solid fa-circle-exclamation text-rose-600"></i>
+        <span>{{ pendingError }}</span>
+      </div>
+      <button type="button" (click)="loadPendingRemittances()"
+        class="px-3 py-1.5 bg-rose-600 text-white rounded-lg font-bold">Retry</button>
+    </div>
+
+    <!-- Loading Skeleton -->
+    <div *ngIf="isLoadingPending" class="bg-white rounded-2xl border border-slate-200 p-8 space-y-4 animate-pulse">
+      <div class="h-6 bg-slate-200 rounded-lg w-1/4"></div>
+      <div class="h-12 bg-slate-100 rounded-xl w-full"></div>
+      <div class="h-12 bg-slate-100 rounded-xl w-full"></div>
+      <div class="h-12 bg-slate-100 rounded-xl w-full"></div>
+    </div>
+
+    <!-- Empty State -->
+    <div *ngIf="!isLoadingPending && !pendingError && pendingItems.length === 0"
+      class="bg-white rounded-2xl p-12 border border-slate-200 text-center shadow-2xs">
+      <div class="w-16 h-16 rounded-full bg-emerald-50 text-emerald-500 flex items-center justify-center mx-auto mb-3 text-2xl">
+        <i class="fa-solid fa-circle-check"></i>
+      </div>
+      <h4 class="text-base font-bold text-slate-800">No pending COD remittances</h4>
+      <p class="text-xs text-slate-500 mt-1 max-w-sm mx-auto">
+        No pending or overdue orders match your selected filters.
+      </p>
+      <button *ngIf="hasPendingFilters" type="button" (click)="resetPendingFilters()"
+        class="mt-3 px-4 py-1.5 rounded-xl bg-amber-50 hover:bg-amber-100 text-amber-800 text-xs font-bold">
+        Reset Filters
+      </button>
+    </div>
+
+    <!-- Desktop Table -->
+    <div *ngIf="!isLoadingPending && pendingItems.length > 0"
+      class="hidden md:block bg-white rounded-2xl border border-slate-200 shadow-2xs overflow-hidden">
+      <div class="overflow-x-auto">
+        <table class="w-full text-left text-xs sm:text-sm text-slate-700">
+          <thead class="bg-slate-50/90 text-slate-600 uppercase text-[11px] font-black border-b border-slate-200 tracking-wider">
+            <tr>
+              <th class="py-3.5 px-4">Order</th>
+              <th class="py-3.5 px-4">AWB / Courier</th>
+              <th class="py-3.5 px-4">Seller</th>
+              <th class="py-3.5 px-4">COD Collected</th>
+              <th class="py-3.5 px-4 text-right">COD Amount</th>
+              <th class="py-3.5 px-4 text-center">Status</th>
+            </tr>
+          </thead>
+          <tbody class="divide-y divide-slate-100">
+            <tr *ngFor="let item of pendingItems" class="hover:bg-slate-50/70 transition-colors">
+              <td class="py-3.5 px-4 align-top">
+                <div class="font-bold text-slate-900 text-xs">{{ item.orderNumber }}</div>
+                <div *ngIf="item.orderId" class="text-[11px] text-slate-400 mt-0.5">ID #{{ item.orderId }}</div>
+              </td>
+              <td class="py-3.5 px-4 align-top">
+                <div class="font-mono font-semibold text-slate-800 text-xs">{{ item.awb }}</div>
+                <div *ngIf="item.courierName" class="text-[11px] text-slate-500 mt-0.5">{{ item.courierName }}</div>
+              </td>
+              <td class="py-3.5 px-4 align-top">
+                <div class="font-bold text-slate-900 text-xs">{{ item.sellerName }}</div>
+                <div *ngIf="item.businessName && item.businessName !== item.sellerName" class="text-[11px] text-slate-500 mt-0.5">
+                  {{ item.businessName }}
+                </div>
+                <div *ngIf="item.sellerId" class="text-[11px] text-slate-400 mt-0.5">Seller #{{ item.sellerId }}</div>
+              </td>
+              <td class="py-3.5 px-4 align-top text-xs text-slate-700">
+                <div>{{ formatDateTime(item.codCollectedAt) }}</div>
+                <div *ngIf="item.expectedRemitAt" class="text-[11px] text-slate-400 mt-0.5">
+                  Due: {{ formatDate(item.expectedRemitAt) }}
+                </div>
+              </td>
+              <td class="py-3.5 px-4 align-top text-right">
+                <div class="text-sm font-black text-amber-700">₹{{ item.codAmount | number:'1.2-2' }}</div>
+              </td>
+              <td class="py-3.5 px-4 align-top text-center">
+                <span class="px-2.5 py-1 rounded-full text-[11px] font-black uppercase tracking-wide inline-block border"
+                  [ngClass]="item.isOverdue
+                    ? 'bg-rose-50 text-rose-700 border-rose-200'
+                    : 'bg-amber-50 text-amber-800 border-amber-200'">
+                  {{ item.isOverdue ? 'Overdue' : 'Pending' }}
+                </span>
+                <div *ngIf="item.daysOverdue !== null && item.daysOverdue > 0" class="text-[10px] font-bold text-rose-600 mt-1">
+                  {{ item.daysOverdue }}d overdue
+                </div>
+                <div *ngIf="(!item.daysOverdue || item.daysOverdue <= 0) && item.daysPending !== null" class="text-[10px] text-slate-400 mt-1">
+                  {{ item.daysPending }}d pending
+                </div>
+              </td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    </div>
+
+    <!-- Mobile Cards -->
+    <div *ngIf="!isLoadingPending && pendingItems.length > 0" class="md:hidden space-y-3">
+      <div *ngFor="let item of pendingItems"
+        class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs space-y-2.5">
+        <div class="flex items-start justify-between gap-2 border-b border-slate-100 pb-2">
+          <div>
+            <div class="font-black text-slate-900 text-sm">{{ item.orderNumber }}</div>
+            <div class="font-mono text-[11px] text-slate-500">AWB: {{ item.awb }}</div>
+          </div>
+          <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border"
+            [ngClass]="item.isOverdue
+              ? 'bg-rose-50 text-rose-700 border-rose-200'
+              : 'bg-amber-50 text-amber-800 border-amber-200'">
+            {{ item.isOverdue ? 'Overdue' : 'Pending' }}
+          </span>
+        </div>
+        <div class="space-y-1 text-xs">
+          <div class="flex justify-between">
+            <span class="text-slate-400">Seller:</span>
+            <span class="font-bold text-slate-800">{{ item.sellerName }}</span>
+          </div>
+          <div class="flex justify-between">
+            <span class="text-slate-400">Collected:</span>
+            <span class="text-slate-700">{{ formatDateTime(item.codCollectedAt) }}</span>
+          </div>
+          <div class="flex justify-between items-center pt-1 border-t border-slate-100">
+            <span class="text-slate-500 font-semibold">COD Amount:</span>
+            <span class="text-base font-black text-amber-700">₹{{ item.codAmount | number:'1.2-2' }}</span>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- Pagination Bar -->
+    <div *ngIf="!isLoadingPending && pendingItems.length > 0"
+      class="bg-white rounded-2xl p-4 border border-slate-200 shadow-2xs flex flex-col sm:flex-row items-center justify-between gap-3 text-xs">
+      <div class="flex flex-wrap items-center gap-3">
+        <span class="text-slate-500 font-medium">
+          Showing <strong>{{ getFrom(pendingPagination) }}</strong> to <strong>{{ getTo(pendingPagination) }}</strong> of <strong>{{ pendingPagination.total }}</strong> pending orders
+        </span>
+        <div class="flex items-center gap-1.5 text-slate-500">
+          <span>Show:</span>
+          <select [ngModel]="pendingPagination.perPage" (ngModelChange)="onPendingPageSizeChange($event)"
+            class="px-2 py-1 bg-slate-50 border border-slate-200 rounded-lg text-xs font-bold text-slate-700 cursor-pointer">
+            <option [ngValue]="10">10</option>
+            <option [ngValue]="20">20</option>
+            <option [ngValue]="50">50</option>
+            <option [ngValue]="100">100</option>
+          </select>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-1.5">
+        <button type="button" (click)="goToPendingPage(pendingPagination.currentPage - 1)" [disabled]="pendingPagination.currentPage === 1"
+          class="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 font-bold">
+          Prev
+        </button>
+        <ng-container *ngFor="let p of getPageNumbers(pendingPagination)">
+          <span *ngIf="p === '...'" class="px-2 text-slate-400">...</span>
+          <button *ngIf="p !== '...'" type="button" (click)="goToPendingPage(+p)"
+            [ngClass]="pendingPagination.currentPage === p ? 'bg-amber-600 text-white font-black shadow-xs' : 'bg-white border border-slate-200 text-slate-700 hover:bg-slate-50 font-bold'"
+            class="w-8 h-8 rounded-xl flex items-center justify-center text-xs">
+            {{ p }}
+          </button>
+        </ng-container>
+        <button type="button" (click)="goToPendingPage(pendingPagination.currentPage + 1)" [disabled]="pendingPagination.currentPage >= pendingPagination.lastPage"
+          class="px-3 py-1.5 rounded-xl border border-slate-200 text-slate-700 hover:bg-slate-100 disabled:opacity-40 font-bold">
+          Next
+        </button>
+      </div>
+    </div>
+
+  </div>
+
+  <!-- ========================================================== -->
+  <!-- MODAL: REMITTANCE DETAILS (GET /cod-remittances/:id) -->
+  <!-- ========================================================== -->
+  <div *ngIf="isDetailsModalOpen && selectedRemittance"
+    class="fixed inset-0 z-[60] flex items-center justify-center p-3 sm:p-6 animate-fade-in">
+    <div class="fixed inset-0 bg-slate-900/70 backdrop-blur-xs" (click)="closeDetailsModal()"></div>
+    <div
+      class="relative bg-white rounded-3xl shadow-2xl border border-slate-200 w-full max-w-2xl max-h-[90vh] flex flex-col overflow-hidden z-10 my-auto animate-scale-up">
+
+      <!-- Modal Header -->
+      <div class="px-6 py-4 border-b border-slate-100 flex items-center justify-between shrink-0 bg-slate-50/80">
+        <div class="flex items-center gap-3 min-w-0">
+          <div class="w-10 h-10 rounded-2xl bg-emerald-100 text-emerald-700 flex items-center justify-center text-base shrink-0">
+            <i class="fa-solid fa-building-columns"></i>
+          </div>
+          <div class="min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <h3 class="text-base sm:text-lg font-black text-slate-900 font-mono truncate">
+                {{ selectedRemittance.utr }}
+              </h3>
+              <span class="px-2.5 py-0.5 rounded-full text-[10px] font-black uppercase border"
+                [ngClass]="selectedRemittance.isShort
+                  ? 'bg-rose-50 text-rose-700 border-rose-200'
+                  : 'bg-emerald-50 text-emerald-700 border-emerald-200'">
+                {{ selectedRemittance.isShort ? 'Short Payment' : 'Full Payment' }}
+              </span>
+              <span *ngIf="isLoadingDetails"
+                class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-100 text-emerald-700">
+                <i class="fa-solid fa-rotate fa-spin text-[9px]"></i>
+                <span>Loading...</span>
+              </span>
+            </div>
+            <p class="text-xs text-slate-500 mt-0.5">
+              Remittance ID #{{ selectedRemittance.id }}
+              <span *ngIf="selectedRemittance.remittedOn"> &bull; Remitted {{ formatDate(selectedRemittance.remittedOn) }}</span>
+            </p>
+          </div>
+        </div>
+        <button type="button" (click)="closeDetailsModal()"
+          class="w-8 h-8 rounded-full bg-slate-100 text-slate-500 hover:text-slate-800 flex items-center justify-center shrink-0">
+          <i class="fa-solid fa-xmark text-sm"></i>
+        </button>
+      </div>
+
+      <!-- Modal Body -->
+      <div class="p-6 overflow-y-auto space-y-5 text-xs sm:text-sm">
+
+        <div *ngIf="detailsError" class="bg-rose-50 border border-rose-200 rounded-xl p-3 text-xs text-rose-800 font-semibold">
+          {{ detailsError }}
+        </div>
+
+        <!-- Amount Banner -->
+        <div class="rounded-2xl p-4 border flex items-center justify-between flex-wrap gap-3"
+          [ngClass]="selectedRemittance.isShort
+            ? 'bg-rose-50/70 border-rose-200'
+            : 'bg-emerald-50/70 border-emerald-200'">
+          <div>
+            <span class="text-[11px] font-bold uppercase tracking-wider block"
+              [ngClass]="selectedRemittance.isShort ? 'text-rose-900/70' : 'text-emerald-900/70'">
+              Remitted Amount
+            </span>
+            <div class="text-2xl font-black"
+              [ngClass]="selectedRemittance.isShort ? 'text-rose-700' : 'text-emerald-700'">
+              ₹{{ selectedRemittance.amount | number:'1.2-2' }}
+            </div>
+          </div>
+          <div class="text-right space-y-0.5 text-xs">
+            <div *ngIf="selectedRemittance.expectedAmount !== null" class="text-slate-600">
+              Expected: <strong class="text-slate-900">₹{{ selectedRemittance.expectedAmount | number:'1.2-2' }}</strong>
+            </div>
+            <div *ngIf="selectedRemittance.shortAmount !== null && selectedRemittance.shortAmount > 0"
+              class="text-rose-700 font-bold">
+              Shortfall: -₹{{ selectedRemittance.shortAmount | number:'1.2-2' }}
+            </div>
+            <div *ngIf="selectedRemittance.status" class="text-slate-500">
+              Status: <strong class="uppercase text-slate-800">{{ selectedRemittance.status }}</strong>
+            </div>
+          </div>
+        </div>
+
+        <!-- Details Grid -->
+        <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+          <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-2">
+            <div class="text-[11px] font-black uppercase text-slate-400 tracking-wider">Reference Info</div>
+            <div class="flex justify-between gap-2">
+              <span class="text-slate-500">UTR:</span>
+              <span class="font-mono font-bold text-slate-900 text-right break-all">{{ selectedRemittance.utr }}</span>
+            </div>
+            <div class="flex justify-between gap-2">
+              <span class="text-slate-500">AWB:</span>
+              <span class="font-mono font-bold text-slate-900 text-right break-all">{{ selectedRemittance.awb }}</span>
+            </div>
+            <div *ngIf="selectedRemittance.orderNumber" class="flex justify-between gap-2">
+              <span class="text-slate-500">Order #:</span>
+              <span class="font-bold text-slate-900 text-right">{{ selectedRemittance.orderNumber }}</span>
+            </div>
+            <div *ngIf="selectedRemittance.courierName" class="flex justify-between gap-2">
+              <span class="text-slate-500">Courier:</span>
+              <span class="font-semibold text-slate-800 text-right">{{ selectedRemittance.courierName }}</span>
+            </div>
+          </div>
+
+          <div class="bg-slate-50 border border-slate-200/80 rounded-2xl p-4 space-y-2">
+            <div class="text-[11px] font-black uppercase text-slate-400 tracking-wider">Timeline & Payment</div>
+            <div class="flex justify-between gap-2">
+              <span class="text-slate-500">Remitted On:</span>
+              <span class="font-semibold text-slate-800 text-right">{{ formatDate(selectedRemittance.remittedOn) }}</span>
+            </div>
+            <div *ngIf="selectedRemittance.paymentMode" class="flex justify-between gap-2">
+              <span class="text-slate-500">Mode:</span>
+              <span class="font-semibold text-slate-800 text-right">{{ selectedRemittance.paymentMode }}</span>
+            </div>
+            <div *ngIf="selectedRemittance.bankAccount" class="flex justify-between gap-2">
+              <span class="text-slate-500">Bank Account:</span>
+              <span class="font-mono font-semibold text-slate-800 text-right">{{ selectedRemittance.bankAccount }}</span>
+            </div>
+            <div *ngIf="selectedRemittance.createdAt" class="flex justify-between gap-2">
+              <span class="text-slate-500">Recorded At:</span>
+              <span class="font-semibold text-slate-800 text-right">{{ formatDateTime(selectedRemittance.createdAt) }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Remarks -->
+        <div *ngIf="selectedRemittance.remarks"
+          class="bg-slate-50 border border-slate-200 rounded-2xl p-4 text-xs">
+          <div class="text-[11px] font-black uppercase text-slate-400 tracking-wider mb-1">Remarks</div>
+          <p class="text-slate-700 leading-relaxed">{{ selectedRemittance.remarks }}</p>
+        </div>
+
+        <!-- Additional API Fields (if any) -->
+        <div *ngIf="getExtraRawEntries(selectedRemittance).length > 0"
+          class="bg-white border border-slate-200 rounded-2xl p-4 space-y-2 text-xs">
+          <div class="text-[11px] font-black uppercase text-slate-400 tracking-wider">Additional Info</div>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-x-6 gap-y-1.5">
+            <div *ngFor="let entry of getExtraRawEntries(selectedRemittance)" class="flex justify-between gap-2 border-b border-slate-100 pb-1">
+              <span class="text-slate-500">{{ entry.key }}:</span>
+              <span class="font-semibold text-slate-800 text-right break-all">{{ entry.value }}</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Linked Orders Table (if present in detail API response) -->
+        <div *ngIf="selectedRemittance.orders.length > 0"
+          class="bg-white border border-slate-200 rounded-2xl overflow-hidden text-xs">
+          <div class="px-4 py-2.5 bg-slate-50 border-b border-slate-200 flex items-center justify-between">
+            <span class="text-[11px] font-black uppercase text-slate-600 tracking-wider">
+              Linked Orders ({{ selectedRemittance.orders.length }})
+            </span>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-left text-xs">
+              <thead class="bg-slate-50/60 text-slate-500 font-bold border-b border-slate-100">
+                <tr>
+                  <th class="py-2 px-3">Order</th>
+                  <th class="py-2 px-3">AWB</th>
+                  <th class="py-2 px-3">Seller</th>
+                  <th class="py-2 px-3 text-right">COD</th>
+                  <th class="py-2 px-3 text-right">Remitted</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr *ngFor="let ord of selectedRemittance.orders">
+                  <td class="py-2 px-3 font-bold text-slate-900">{{ ord.orderNumber }}</td>
+                  <td class="py-2 px-3 font-mono text-slate-600">{{ ord.awb }}</td>
+                  <td class="py-2 px-3 text-slate-700">{{ ord.sellerName }}</td>
+                  <td class="py-2 px-3 text-right text-slate-700">
+                    {{ ord.codAmount !== null ? ('₹' + (ord.codAmount | number:'1.2-2')) : '—' }}
+                  </td>
+                  <td class="py-2 px-3 text-right font-bold text-emerald-700">
+                    {{ ord.remittedAmount !== null ? ('₹' + (ord.remittedAmount | number:'1.2-2')) : '—' }}
+                  </td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Attachments -->
+        <div *ngIf="selectedRemittance.attachments.length > 0"
+          class="bg-indigo-50/60 border border-indigo-200 rounded-2xl p-4 text-xs">
+          <div class="text-[11px] font-black uppercase text-indigo-800 tracking-wider mb-2">Attachments</div>
+          <div class="flex flex-wrap gap-2">
+            <a *ngFor="let att of selectedRemittance.attachments; let i = index"
+              [href]="att.url || att.file_url || att.path || att" target="_blank" rel="noopener noreferrer"
+              class="px-3 py-1.5 rounded-lg bg-white border border-indigo-200 text-indigo-700 font-bold text-[11px] hover:bg-indigo-50 inline-flex items-center gap-1.5">
+              <i class="fa-solid fa-paperclip"></i>
+              <span>{{ att.name || att.original_name || ('Attachment ' + (i + 1)) }}</span>
+            </a>
+          </div>
+        </div>
+
+      </div>
+
+      <!-- Modal Footer -->
+      <div class="px-6 py-4 border-t border-slate-100 bg-slate-50/80 flex items-center justify-end shrink-0">
+        <button type="button" (click)="closeDetailsModal()"
+          class="px-5 py-2 rounded-xl border border-slate-200 bg-white hover:bg-slate-100 text-slate-700 text-xs font-bold">
+          Close
+        </button>
+      </div>
+
+    </div>
+  </div>
+
+</div>

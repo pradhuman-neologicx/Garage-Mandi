@@ -153,6 +153,12 @@ export class SidenavComponent {
           label: 'COD Settings',
           route: '/admin/cod-config',
         },
+        {
+          index: 15,
+          icon: 'receipt_long',
+          label: 'COD Remittances',
+          route: '/admin/cod-remittances',
+        },
         
 
         // {

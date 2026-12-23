@@ -23,7 +23,6 @@ import { SpinnerComponent } from './spinner/spinner.component';
 import { EmployeeService } from './core/services/Employee.service';
 import { NgxPaginationModule } from 'ngx-pagination';
 import { NgSelectModule } from '@ng-select/ng-select';
-import { CodConfigComponent } from './admin/cod-config/cod-config.component';
 @NgModule({
   declarations: [
     AppComponent,
@@ -35,7 +34,6 @@ import { CodConfigComponent } from './admin/cod-config/cod-config.component';
     SigninComponent,
     OtpComponent,
     SpinnerComponent,
-    CodConfigComponent,
   ],
   imports: [
     BrowserModule,
