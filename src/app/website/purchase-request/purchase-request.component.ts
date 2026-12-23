@@ -33,6 +33,19 @@ export interface Quotation {
   acceptedAt?: string;
 }
 
+export interface PaymentOptionDetail {
+  available: boolean;
+  reason?: string | null;
+  message?: string | null;
+  limit?: string | number | null;
+  amount?: string | number | null;
+}
+
+export interface PaymentOptions {
+  online?: PaymentOptionDetail;
+  cod?: PaymentOptionDetail;
+}
+
 export interface PurchaseRequest {
   id: number | string;
   reference: string;
@@ -51,8 +64,10 @@ export interface PurchaseRequest {
   deliveryAddress?: any;
   paymentStatus?: string;
   commercialSnapshot?: any;
+  paymentOptions?: PaymentOptions | null;
   order?: any;
   acceptedQuotationId?: number | string | null;
+  orderType?: number;
 }
 
 @Component({
@@ -93,6 +108,9 @@ export class PurchaseRequestComponent implements OnInit {
   isFinalConfirmationOpen: boolean = false;
   finalQuantity: number = 1;
   customerDeclarationAccepted: boolean = false;
+  isPaymentMethodModalOpen: boolean = false;
+  paymentModalRequest: PurchaseRequest | null = null;
+  selectedOrderType: 0 | 1 = 1; // 0 = COD, 1 = Online
   isAcceptingQuote: boolean = false;
   isCheckingOut: boolean = false;
   isVerifyingPayment: boolean = false;
@@ -449,8 +467,15 @@ export class PurchaseRequestComponent implements OnInit {
       deliveryAddress: item.delivery_address || null,
       paymentStatus: item.payment_status || 'not_started',
       commercialSnapshot: item.commercial_snapshot || null,
+      paymentOptions: item.payment_options || null,
       order: item.order || null,
-      acceptedQuotationId: item.accepted_quotation_id || null
+      acceptedQuotationId: item.accepted_quotation_id || null,
+      orderType:
+        item.order_type !== undefined && item.order_type !== null
+          ? Number(item.order_type)
+          : (item.order?.order_type !== undefined && item.order?.order_type !== null
+              ? Number(item.order.order_type)
+              : undefined)
     };
   }
 
@@ -605,7 +630,108 @@ export class PurchaseRequestComponent implements OnInit {
     return this.productAmount + this.gstTax + this.deliveryFee + this.platformFee;
   }
 
-  // Proceed to Payment / Accept Quotation
+  // Backend-driven payment option helpers (from response payment_options)
+  isCodAvailableForRequest(req: PurchaseRequest | null): boolean {
+    return req?.paymentOptions?.cod?.available === true;
+  }
+
+  isOnlineAvailableForRequest(req: PurchaseRequest | null): boolean {
+    return req?.paymentOptions?.online?.available !== false;
+  }
+
+  getPaymentModalAmount(req: PurchaseRequest | null): number {
+    if (!req) return 0;
+    const optAmt = Number(req.paymentOptions?.cod?.amount);
+    if (!isNaN(optAmt) && optAmt > 0) return optAmt;
+    const snapAmt = Number(req.commercialSnapshot?.final_amount);
+    if (!isNaN(snapAmt) && snapAmt > 0) return snapAmt;
+    const acceptedQuote = req.quotations?.find(q => this.isQuoteAccepted(q, req)) || req.quotations?.[0];
+    return acceptedQuote?.finalAmount || 0;
+  }
+
+  openPaymentMethodModal(req: PurchaseRequest): void {
+    this.paymentModalRequest = req;
+    this.selectedOrderType = this.isOnlineAvailableForRequest(req) ? 1 : 0;
+    this.isPaymentMethodModalOpen = true;
+  }
+
+  closePaymentMethodModal(): void {
+    if (this.isCheckingOut || this.isVerifyingPayment) return;
+    this.isPaymentMethodModalOpen = false;
+    this.paymentModalRequest = null;
+  }
+
+  selectPaymentModalOrderType(type: 0 | 1): void {
+    const req = this.paymentModalRequest;
+    if (!req) return;
+    if (type === 0 && !this.isCodAvailableForRequest(req)) return;
+    if (type === 1 && !this.isOnlineAvailableForRequest(req)) return;
+    this.selectedOrderType = type;
+  }
+
+  confirmPaymentMethod(): void {
+    if (!this.paymentModalRequest) return;
+    const req = this.paymentModalRequest;
+    const mode: 0 | 1 =
+      this.selectedOrderType === 0 && this.isCodAvailableForRequest(req) ? 0 : 1;
+
+    if (mode === 1 && !this.isOnlineAvailableForRequest(req)) {
+      this.displayToast(req.paymentOptions?.online?.message || 'Online payment is currently unavailable.');
+      return;
+    }
+
+    this.proceedToCheckout(req, mode);
+  }
+
+  // Handle "Pay Now" clicks: show payment options modal if backend says COD is available
+  handlePayNow(request?: PurchaseRequest | null): void {
+    const targetReq = request || this.selectedRequest;
+    if (!targetReq) {
+      this.displayToast('Please select a purchase request first.');
+      return;
+    }
+
+    if (targetReq.paymentOptions) {
+      if (this.isCodAvailableForRequest(targetReq)) {
+        this.openPaymentMethodModal(targetReq);
+      } else {
+        this.proceedToCheckout(targetReq, 1);
+      }
+      return;
+    }
+
+    // If list payload didn't include payment_options, fetch latest request details first
+    this.isCheckingOut = true;
+    this.ecomService.getPurchaseRequestDetails(targetReq.id).subscribe({
+      next: (detailRes: any) => {
+        this.isCheckingOut = false;
+        const detail = detailRes?.data || detailRes;
+        let freshReq = targetReq;
+        if (detail) {
+          freshReq = this.mapApiRequest(detail);
+          const idx = this.purchaseRequests.findIndex(r => r.id === targetReq.id);
+          if (idx !== -1) {
+            this.purchaseRequests[idx] = freshReq;
+          }
+          if (this.selectedRequest?.id === targetReq.id) {
+            this.selectedRequest = freshReq;
+          }
+        }
+
+        if (this.isCodAvailableForRequest(freshReq)) {
+          this.openPaymentMethodModal(freshReq);
+        } else {
+          this.proceedToCheckout(freshReq, 1);
+        }
+      },
+      error: () => {
+        this.isCheckingOut = false;
+        this.proceedToCheckout(targetReq, 1);
+      }
+    });
+  }
+
+  // Accept Quotation: backend returns payment_options (cod / online availability)
   continueToPayment(): void {
     if (!this.customerDeclarationAccepted) {
       this.displayToast('Please confirm the customer declaration first.');
@@ -616,8 +742,10 @@ export class PurchaseRequestComponent implements OnInit {
       return;
     }
 
-    const requestId = this.selectedRequest.id;
-    const quotationId = this.selectedQuotation.rawId || this.selectedQuotation.id;
+    const targetReq = this.selectedRequest;
+    const targetQuote = this.selectedQuotation;
+    const requestId = targetReq.id;
+    const quotationId = targetQuote.rawId || targetQuote.id;
 
     this.isAcceptingQuote = true;
     this.ecomService.acceptQuotation(requestId, quotationId).subscribe({
@@ -625,31 +753,52 @@ export class PurchaseRequestComponent implements OnInit {
         this.isAcceptingQuote = false;
         this.isFinalConfirmationOpen = false;
 
-        this.selectedRequest!.status = 'Awaiting Payment';
-        this.selectedRequest!.rawStatus = 'accepted';
-        this.selectedRequest!.currentStep = 5;
-        this.selectedRequest!.statusMessage = 'Commercial terms accepted. Ready for payment.';
-        this.selectedRequest!.acceptedQuotationId = quotationId;
-        if (this.selectedQuotation) {
-          this.selectedQuotation.isAccepted = true;
+        const acceptData = res?.data || null;
+        let updatedReq: PurchaseRequest;
+
+        if (acceptData && acceptData.id) {
+          updatedReq = this.mapApiRequest(acceptData);
+          const idx = this.purchaseRequests.findIndex(r => r.id === requestId);
+          if (idx !== -1) {
+            this.purchaseRequests[idx] = updatedReq;
+          }
+          this.selectedRequest = updatedReq;
+        } else {
+          targetReq.status = 'Awaiting Payment';
+          targetReq.rawStatus = 'awaiting_payment';
+          targetReq.currentStep = 5;
+          targetReq.statusMessage = 'Commercial terms accepted. Ready for payment.';
+          targetReq.acceptedQuotationId = quotationId;
+          targetReq.paymentOptions = acceptData?.payment_options || targetReq.paymentOptions || null;
+          if (targetQuote) {
+            targetQuote.isAccepted = true;
+          }
+          updatedReq = targetReq;
+
+          this.ecomService.getPurchaseRequestDetails(requestId).subscribe({
+            next: (detailRes: any) => {
+              const detail = detailRes?.data || detailRes;
+              if (detail) {
+                const mapped = this.mapApiRequest(detail);
+                const idx = this.purchaseRequests.findIndex(r => r.id === requestId);
+                if (idx !== -1) {
+                  this.purchaseRequests[idx] = mapped;
+                }
+                this.selectedRequest = mapped;
+              }
+            },
+            error: () => {}
+          });
         }
 
-        // Fetch fresh request details from backend
-        this.ecomService.getPurchaseRequestDetails(requestId).subscribe({
-          next: (detailRes: any) => {
-            const detail = detailRes?.data || detailRes;
-            if (detail) {
-              const mapped = this.mapApiRequest(detail);
-              const idx = this.purchaseRequests.findIndex(r => r.id === requestId);
-              if (idx !== -1) {
-                this.purchaseRequests[idx] = mapped;
-              }
-              this.selectedRequest = mapped;
-            }
-          },
-          error: () => {}
-        });
+        // If backend says COD is available, open payment options popup modal immediately
+        if (this.isCodAvailableForRequest(updatedReq)) {
+          this.displayToast(res?.message || 'Quotation accepted! Choose your payment method.');
+          this.openPaymentMethodModal(updatedReq);
+          return;
+        }
 
+        // Otherwise keep existing flow (Online / Razorpay via Pay Now)
         this.displayToast(res?.message || 'Quotation accepted successfully! Click "Pay Now" to complete payment.');
       },
       error: (err: any) => {
@@ -763,8 +912,8 @@ export class PurchaseRequestComponent implements OnInit {
     return false;
   }
 
-  // Checkout API + Razorpay Payment Gateway integration
-  proceedToCheckout(request?: PurchaseRequest | null): void {
+  // Checkout API + Razorpay / COD order integration (orderType: 0 = COD, 1 = Online)
+  proceedToCheckout(request?: PurchaseRequest | null, orderType: 0 | 1 = 1): void {
     const targetReq = request || this.selectedRequest;
     if (!targetReq) {
       this.displayToast('Please select a purchase request first.');
@@ -774,9 +923,59 @@ export class PurchaseRequestComponent implements OnInit {
     const requestId = targetReq.id;
     this.isCheckingOut = true;
 
+    // COD flow: call dedicated /cod-order API without Razorpay
+    if (orderType === 0) {
+      this.ecomService.placeCodOrder(requestId).subscribe({
+        next: (res: any) => {
+          this.isCheckingOut = false;
+          this.isPaymentMethodModalOpen = false;
+          this.paymentModalRequest = null;
+
+          const orderData = res?.data?.order || res?.order || (res?.data?.order_number ? res.data : null);
+          targetReq.status = 'Order Confirmed';
+          targetReq.rawStatus = 'order_confirmed';
+          targetReq.paymentStatus = 'cod';
+          targetReq.orderType = 0;
+          targetReq.currentStep = 6;
+          targetReq.statusMessage = 'Order confirmed with Cash on Delivery (COD).';
+          if (orderData) {
+            targetReq.order = orderData;
+          }
+
+          const quote = targetReq.quotations?.find(q => this.isQuoteAccepted(q, targetReq)) || this.selectedQuotation || targetReq.quotations?.[0] || null;
+          const totalAmount = this.getPaymentModalAmount(targetReq);
+          const sellerName = quote?.sellerName || 'Authorized Seller';
+
+          this.confirmedOrderData = {
+            requestId: targetReq.reference || targetReq.id,
+            sellerName: sellerName,
+            product: targetReq.product,
+            quantity: targetReq.quantity,
+            totalAmount: totalAmount,
+            orderType: 0,
+            orderDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+          };
+
+          this.isOrderSuccessModalOpen = true;
+          this.displayToast(res?.message || 'Order placed successfully with Cash on Delivery (COD)!');
+          this.loadPurchaseRequests();
+          this.router.navigate(['/my-orders']);
+        },
+        error: (err: any) => {
+          this.isCheckingOut = false;
+          const msg = err?.message || err?.error?.message || (typeof err === 'string' ? err : 'Failed to place COD order.');
+          this.displayToast(msg);
+        }
+      });
+      return;
+    }
+
+    // Online flow: existing checkout + Razorpay payment gateway
     this.ecomService.checkout(requestId).subscribe({
       next: (res: any) => {
         this.isCheckingOut = false;
+        this.isPaymentMethodModalOpen = false;
+        this.paymentModalRequest = null;
 
         const data = res?.data || {};
         const rzpData = data.razorpay || data;
@@ -869,6 +1068,7 @@ export class PurchaseRequestComponent implements OnInit {
           product: targetReq.product,
           quantity: targetReq.quantity,
           totalAmount: totalAmount,
+          orderType: 1,
           orderDate: new Date().toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
         };
 

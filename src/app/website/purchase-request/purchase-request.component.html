@@ -220,7 +220,7 @@
               <span class="text-[11px] font-bold text-amber-700 flex items-center gap-1">
                 <i class="fa-solid fa-clock"></i> Payment Pending
               </span>
-              <button (click)="$event.stopPropagation(); proceedToCheckout(req)"
+              <button (click)="$event.stopPropagation(); handlePayNow(req)"
                 [disabled]="isCheckingOut || isVerifyingPayment"
                 class="px-3 py-1 rounded-lg bg-[#db3333] hover:bg-[#c22b2b] text-white text-[11px] font-bold flex items-center gap-1 shadow-2xs transition-all cursor-pointer">
                 <i class="fa-solid fa-credit-card text-[10px]"></i>
@@ -369,7 +369,7 @@
             <!-- Status pill & Actions -->
             <div class="flex items-center gap-3">
               <!-- Pay Now Button if awaiting payment -->
-              <button *ngIf="canCheckout(selectedRequest)" (click)="proceedToCheckout(selectedRequest)"
+              <button *ngIf="canCheckout(selectedRequest)" (click)="handlePayNow(selectedRequest)"
                 [disabled]="isCheckingOut || isVerifyingPayment"
                 class="mt-3.5 px-4 py-2 rounded-xl bg-[#db3333] hover:bg-[#c22b2b] text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
                 <i *ngIf="isCheckingOut || isVerifyingPayment" class="fa-solid fa-spinner fa-spin text-[11px]"></i>
@@ -471,7 +471,7 @@
               </p>
             </div>
           </div>
-          <button (click)="proceedToCheckout(selectedRequest)" [disabled]="isCheckingOut || isVerifyingPayment"
+          <button (click)="handlePayNow(selectedRequest)" [disabled]="isCheckingOut || isVerifyingPayment"
             class="px-6 py-3 rounded-2xl bg-[#db3333] hover:bg-[#c22b2b] text-white text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 flex-shrink-0 cursor-pointer disabled:opacity-50">
             <i *ngIf="isCheckingOut || isVerifyingPayment" class="fa-solid fa-spinner fa-spin text-xs"></i>
             <i *ngIf="!isCheckingOut && !isVerifyingPayment" class="fa-solid fa-credit-card text-xs"></i>
@@ -663,7 +663,7 @@
 
                   <!-- Pay Now CTA next to accepted quote if payment is pending -->
                   <button *ngIf="isQuoteAccepted(quote, selectedRequest) && canCheckout(selectedRequest)"
-                    (click)="proceedToCheckout(selectedRequest)" [disabled]="isCheckingOut || isVerifyingPayment"
+                    (click)="handlePayNow(selectedRequest)" [disabled]="isCheckingOut || isVerifyingPayment"
                     class="px-3.5 py-1.5 rounded-xl bg-[#db3333] hover:bg-[#c22b2b] text-white text-xs font-bold transition-all shadow-sm flex items-center gap-1.5 cursor-pointer disabled:opacity-50">
                     <i *ngIf="isCheckingOut || isVerifyingPayment" class="fa-solid fa-spinner fa-spin text-[10px]"></i>
                     <i *ngIf="!isCheckingOut && !isVerifyingPayment" class="fa-solid fa-credit-card text-[10px]"></i>
@@ -1247,10 +1247,13 @@
       Order Confirmed
     </span>
 
-    <h3 class="text-2xl font-black text-gray-900 tracking-tight">Payment Initiated!</h3>
+    <h3 class="text-2xl font-black text-gray-900 tracking-tight">
+      {{ confirmedOrderData.orderType === 0 ? 'COD Order Placed!' : 'Payment Initiated!' }}
+    </h3>
     <p class="text-xs text-gray-500 mt-2 mb-6 leading-relaxed">
       Your order for <strong>{{ confirmedOrderData.product }}</strong> ({{ confirmedOrderData.quantity }} Units) with
-      <strong>{{ confirmedOrderData.sellerName }}</strong> has been confirmed.
+      <strong>{{ confirmedOrderData.sellerName }}</strong> has been confirmed<span
+        *ngIf="confirmedOrderData.orderType === 0"> with Cash on Delivery (COD)</span>.
     </p>
 
     <!-- Order summary box -->
@@ -1258,6 +1261,12 @@
       <div class="flex justify-between">
         <span class="text-gray-500">Inquiry ID:</span>
         <span class="font-bold text-gray-900">{{ confirmedOrderData.requestId }}</span>
+      </div>
+      <div *ngIf="confirmedOrderData.orderType !== undefined" class="flex justify-between">
+        <span class="text-gray-500">Payment Mode:</span>
+        <span class="font-bold text-gray-900">
+          {{ confirmedOrderData.orderType === 0 ? 'Cash on Delivery (COD)' : 'Online Payment' }}
+        </span>
       </div>
       <div class="flex justify-between">
         <span class="text-gray-500">Total Amount:</span>
@@ -1320,6 +1329,115 @@
         class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-700 text-white text-xs font-bold shadow-md hover:shadow-lg transition-all flex items-center justify-center gap-2">
         <i *ngIf="isCancelling" class="fa-solid fa-spinner fa-spin text-xs"></i>
         <span>{{ isCancelling ? 'Cancelling...' : 'Yes, Cancel' }}</span>
+      </button>
+    </div>
+  </div>
+</div>
+
+<!-- ========================================== -->
+<!-- MODAL 6: PAYMENT METHOD SELECTION (BACKEND) -->
+<!-- ========================================== -->
+<div *ngIf="isPaymentMethodModalOpen && paymentModalRequest"
+  class="fixed inset-0 z-50 overflow-y-auto bg-black/60 backdrop-blur-xs flex items-center justify-center p-3 sm:p-4">
+
+  <div
+    class="bg-white rounded-3xl max-w-md w-full shadow-2xl border border-gray-100 overflow-hidden transform transition-all animate-in fade-in zoom-in-95 duration-200">
+
+    <!-- Header -->
+    <div class="px-5 sm:px-6 py-4 border-b border-gray-100 flex items-center justify-between bg-gray-50/50">
+      <div class="flex items-center gap-3">
+        <div class="w-10 h-10 rounded-2xl bg-red-100 text-[#db3333] flex items-center justify-center flex-shrink-0">
+          <i class="fa-solid fa-wallet text-lg"></i>
+        </div>
+        <div>
+          <h3 class="text-base sm:text-lg font-extrabold text-gray-900 leading-tight">Select Payment Method</h3>
+          <p class="text-xs text-gray-500">Choose how you would like to pay</p>
+        </div>
+      </div>
+      <button (click)="closePaymentMethodModal()" [disabled]="isCheckingOut || isVerifyingPayment"
+        class="w-8 h-8 rounded-full bg-white hover:bg-gray-100 border border-gray-200 text-gray-400 hover:text-gray-700 flex items-center justify-center transition-colors cursor-pointer disabled:opacity-50">
+        <i class="fa-solid fa-xmark text-sm"></i>
+      </button>
+    </div>
+
+    <!-- Body -->
+    <div class="p-5 sm:p-6 space-y-4">
+      <!-- Order Amount Summary -->
+      <div class="bg-gray-50 rounded-2xl p-3.5 border border-gray-100 flex items-center justify-between gap-3">
+        <div class="min-w-0">
+          <span class="text-[11px] font-semibold text-gray-400 uppercase block">{{ paymentModalRequest.reference ||
+            paymentModalRequest.id }}</span>
+          <span class="text-sm font-bold text-gray-900 truncate block">{{ paymentModalRequest.product }}</span>
+        </div>
+        <div class="text-right flex-shrink-0">
+          <span class="text-[10px] font-semibold text-gray-400 uppercase block">Payable</span>
+          <span class="text-lg font-black text-[#db3333]">₹{{ getPaymentModalAmount(paymentModalRequest) |
+            number:'1.2-2' }}</span>
+        </div>
+      </div>
+
+      <!-- Options -->
+      <div class="space-y-3">
+        <!-- Online Option (order_type = 1) -->
+        <button *ngIf="isOnlineAvailableForRequest(paymentModalRequest)" type="button"
+          (click)="selectPaymentModalOrderType(1)"
+          [ngClass]="selectedOrderType === 1 ? 'border-[#db3333] bg-red-50/40 ring-1 ring-[#db3333]' : 'border-gray-200 bg-white hover:border-gray-300'"
+          class="w-full p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3.5">
+          <div [ngClass]="selectedOrderType === 1 ? 'bg-[#db3333] text-white' : 'bg-gray-100 text-gray-500'"
+            class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors">
+            <i class="fa-solid fa-credit-card text-base"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <span class="text-sm font-extrabold text-gray-900 block">Pay Online (Razorpay)</span>
+            <span class="text-xs text-gray-500 block mt-0.5">UPI, Credit/Debit Card, NetBanking</span>
+          </div>
+          <span [ngClass]="selectedOrderType === 1 ? 'border-[#db3333] bg-[#db3333]' : 'border-gray-300 bg-white'"
+            class="w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0">
+            <span *ngIf="selectedOrderType === 1" class="w-2 h-2 rounded-full bg-white"></span>
+          </span>
+        </button>
+
+        <!-- COD Option (order_type = 0) -->
+        <button *ngIf="isCodAvailableForRequest(paymentModalRequest)" type="button"
+          (click)="selectPaymentModalOrderType(0)"
+          [ngClass]="selectedOrderType === 0 ? 'border-[#db3333] bg-red-50/40 ring-1 ring-[#db3333]' : 'border-gray-200 bg-white hover:border-gray-300'"
+          class="w-full p-4 rounded-2xl border text-left transition-all cursor-pointer flex items-center gap-3.5">
+          <div [ngClass]="selectedOrderType === 0 ? 'bg-[#db3333] text-white' : 'bg-gray-100 text-gray-500'"
+            class="w-10 h-10 rounded-xl flex items-center justify-center flex-shrink-0 transition-colors">
+            <i class="fa-solid fa-money-bill-wave text-base"></i>
+          </div>
+          <div class="flex-1 min-w-0">
+            <div class="flex items-center gap-2 flex-wrap">
+              <span class="text-sm font-extrabold text-gray-900">Cash on Delivery</span>
+              <span *ngIf="paymentModalRequest.paymentOptions?.cod?.limit"
+                class="px-2 py-0.5 rounded-full text-[10px] font-bold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                Up to ₹{{ paymentModalRequest.paymentOptions?.cod?.limit | number:'1.0-0' }}
+              </span>
+            </div>
+            <span class="text-xs text-gray-500 block mt-0.5">Pay cash when your order is delivered</span>
+          </div>
+          <span [ngClass]="selectedOrderType === 0 ? 'border-[#db3333] bg-[#db3333]' : 'border-gray-300 bg-white'"
+            class="w-5 h-5 rounded-full border-2 flex items-center justify-center flex-shrink-0">
+            <span *ngIf="selectedOrderType === 0" class="w-2 h-2 rounded-full bg-white"></span>
+          </span>
+        </button>
+      </div>
+    </div>
+
+    <!-- Footer -->
+    <div class="px-5 sm:px-6 py-4 bg-gray-50 border-t border-gray-100 flex items-center justify-end gap-3">
+      <button (click)="closePaymentMethodModal()" [disabled]="isCheckingOut || isVerifyingPayment"
+        class="px-4 py-2.5 rounded-xl border border-gray-200 bg-white text-gray-700 text-xs sm:text-sm font-bold hover:bg-gray-100 transition-colors cursor-pointer disabled:opacity-50">
+        Cancel
+      </button>
+
+      <button (click)="confirmPaymentMethod()" [disabled]="isCheckingOut || isVerifyingPayment"
+        class="px-5 py-2.5 rounded-xl bg-[#db3333] hover:bg-[#c22b2b] text-white text-xs sm:text-sm font-bold shadow-md hover:shadow-lg transition-all flex items-center gap-2 cursor-pointer disabled:opacity-60">
+        <i *ngIf="isCheckingOut || isVerifyingPayment" class="fa-solid fa-spinner fa-spin text-xs"></i>
+        <span *ngIf="isCheckingOut || isVerifyingPayment">Processing...</span>
+        <span *ngIf="!isCheckingOut && !isVerifyingPayment">
+          {{ selectedOrderType === 0 ? 'Place COD Order' : 'Proceed to Pay' }}
+        </span>
       </button>
     </div>
   </div>

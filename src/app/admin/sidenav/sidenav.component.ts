@@ -147,6 +147,12 @@ export class SidenavComponent {
           label: 'Refunds',
           route: '/admin/refunds',
         },
+        {
+          index: 14,
+          icon: 'local_atm',
+          label: 'COD Settings',
+          route: '/admin/cod-config',
+        },
         
 
         // {

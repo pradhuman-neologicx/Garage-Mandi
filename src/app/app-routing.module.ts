@@ -21,6 +21,7 @@ import { ReferralTrackingComponent } from './admin/referral-tracking/referral-tr
 import { MastersComponent } from './admin/masters/masters.component';
 import { DepartmentComponent } from './admin/masters/department/department.component';
 import { CategoryManagementComponent } from './admin/category-management/category-management.component';
+import { CodConfigComponent } from './admin/cod-config/cod-config.component';
 
 const routes: Routes = [
   {
@@ -316,6 +317,11 @@ const routes: Routes = [
       {
         path: 'product-master',
         loadComponent: () => import('./admin/product-master/product-master.component').then(m => m.ProductMasterComponent),
+        canActivate: [AuthGuard],
+      },
+      {
+        path: 'cod-config',
+        component: CodConfigComponent,
         canActivate: [AuthGuard],
       },
     ],

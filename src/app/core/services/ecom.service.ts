@@ -112,6 +112,14 @@ export class EcomService {
   }
 
   /**
+   * POST /api/v1/ecom/purchase-requests/:id/cod-order
+   * Place Cash on Delivery (COD) order for accepted purchase request
+   */
+  placeCodOrder(requestId: string | number, payload: any = {}): Observable<any> {
+    return this.apiService.post(`ecom/purchase-requests/${requestId}/cod-order`, payload, this.getHeaders());
+  }
+
+  /**
    * POST /api/v1/ecom/payments/verify
    * Verify razorpay / payment for ecomm order
    */
@@ -437,6 +445,22 @@ export class EcomService {
    */
   settleAdminSettlement(orderId: string | number, formData: FormData): Observable<any> {
     return this.apiService.post(`ecom/admin/settlements/${orderId}/settle`, formData, this.getAdminMultipartHeaders());
+  }
+
+  /**
+   * GET /api/v1/ecom/admin/cod-settings
+   * Fetch current Cash on Delivery (COD) settings
+   */
+  getAdminCodSettings(): Observable<any> {
+    return this.apiService.get('ecom/admin/cod-settings', this.getAdminHeaders());
+  }
+
+  /**
+   * PUT /api/v1/ecom/admin/cod-settings
+   * Body: { enabled: boolean, max_order_amount: number }
+   */
+  updateAdminCodSettings(payload: { enabled: boolean; max_order_amount: number }): Observable<any> {
+    return this.apiService.put('ecom/admin/cod-settings', payload, this.getAdminHeaders());
   }
 
   /**
