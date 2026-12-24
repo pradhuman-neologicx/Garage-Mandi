@@ -5,7 +5,7 @@ import { RouterModule, ActivatedRoute, Router } from '@angular/router';
 import { NavbarComponent } from '../../components/navbar/navbar.component';
 import { FooterComponent } from '../../components/footer/footer.component';
 import { NotificationService } from 'src/app/core/services/notificationnew.service';
-import { EcomService } from 'src/app/core/services/ecom.service';
+import { EcomService, MarkReadyForPickupPayload } from 'src/app/core/services/ecom.service';
 
 export type OrderStatus =
   | 'Confirmed'
@@ -108,6 +108,13 @@ export class ConfirmedOrdersComponent implements OnInit {
   isConfirmPickupModalOpen = false;
   isMarkingReadyForPickup = false;
   orderToPickup: ConfirmedOrderItem | null = null;
+  pickupForm: MarkReadyForPickupPayload = {
+    invoice_number: '',
+    invoice_date: '',
+    hsn_code: '',
+    seller_gstin: ''
+  };
+  pickupFormError = '';
 
   readonly timelineSteps = ORDER_TIMELINE_STEPS;
 
@@ -523,11 +530,28 @@ export class ConfirmedOrdersComponent implements OnInit {
   // READY FOR PICKUP CONFIRMATION MODAL LOGIC
   // ==========================================
 
+  private getTodayDateString(): string {
+    const now = new Date();
+    const year = now.getFullYear();
+    const month = String(now.getMonth() + 1).padStart(2, '0');
+    const day = String(now.getDate()).padStart(2, '0');
+    return `${year}-${month}-${day}`;
+  }
+
   openConfirmPickupModal(order: ConfirmedOrderItem, event?: Event): void {
     if (event) {
       event.stopPropagation();
     }
     this.orderToPickup = order;
+    this.pickupFormError = '';
+    const raw = order.rawItem || {};
+    const snapshot = raw.snapshot || {};
+    this.pickupForm = {
+      invoice_number: raw.invoice_number || '',
+      invoice_date: raw.invoice_date ? String(raw.invoice_date).slice(0, 10) : this.getTodayDateString(),
+      hsn_code: raw.hsn_code || snapshot.hsn_code || snapshot.product?.hsn_code || '',
+      seller_gstin: raw.seller_gstin || raw.seller?.gstin || ''
+    };
     this.isConfirmPickupModalOpen = true;
   }
 
@@ -535,15 +559,54 @@ export class ConfirmedOrdersComponent implements OnInit {
     if (this.isMarkingReadyForPickup) return;
     this.isConfirmPickupModalOpen = false;
     this.orderToPickup = null;
+    this.pickupFormError = '';
   }
 
   confirmReadyForPickup(): void {
     if (!this.orderToPickup || this.isMarkingReadyForPickup) return;
 
+    const invoiceNumber = (this.pickupForm.invoice_number || '').trim();
+    const invoiceDate = (this.pickupForm.invoice_date || '').trim();
+    const hsnCode = (this.pickupForm.hsn_code || '').trim();
+    const sellerGstin = (this.pickupForm.seller_gstin || '').trim().toUpperCase();
+
+    if (!invoiceNumber) {
+      this.pickupFormError = 'Invoice number is required.';
+      return;
+    }
+    if (!invoiceDate) {
+      this.pickupFormError = 'Invoice date is required.';
+      return;
+    }
+    if (!hsnCode) {
+      this.pickupFormError = 'HSN code is required.';
+      return;
+    }
+    if (!/^\d{4,8}$/.test(hsnCode)) {
+      this.pickupFormError = 'Please enter a valid HSN code (4 to 8 digits).';
+      return;
+    }
+    if (!sellerGstin) {
+      this.pickupFormError = 'Seller GSTIN is required.';
+      return;
+    }
+    if (!/^[0-9]{2}[A-Z]{5}[0-9]{4}[A-Z][1-9A-Z]Z[0-9A-Z]$/.test(sellerGstin)) {
+      this.pickupFormError = 'Please enter a valid 15-character GSTIN (e.g. 08ABCDE1234F1Z5).';
+      return;
+    }
+
+    const payload: MarkReadyForPickupPayload = {
+      invoice_number: invoiceNumber,
+      invoice_date: invoiceDate,
+      hsn_code: hsnCode,
+      seller_gstin: sellerGstin
+    };
+
+    this.pickupFormError = '';
     const order = this.orderToPickup;
     this.isMarkingReadyForPickup = true;
 
-    this.ecomService.markSellerOrderReadyForPickup(order.id).subscribe({
+    this.ecomService.markSellerOrderReadyForPickup(order.id, payload).subscribe({
       next: (res: any) => {
         this.isMarkingReadyForPickup = false;
         const data = res?.data?.item || res?.data || res;
@@ -610,8 +673,16 @@ export class ConfirmedOrdersComponent implements OnInit {
       error: (err: any) => {
         this.isMarkingReadyForPickup = false;
         console.error('[ConfirmedOrders] Error marking ready for pickup:', err);
-        const errMsg = err?.message || err?.error?.message || 'Failed to mark order as Ready for Pickup.';
-        // this.notificationService.show(errMsg, 'error');
+        const validationErrors = err?.error?.errors;
+        const firstFieldError = validationErrors && typeof validationErrors === 'object'
+          ? Object.values(validationErrors).flat()[0]
+          : null;
+        const errMsg = (typeof firstFieldError === 'string' && firstFieldError)
+          || err?.error?.message
+          || err?.message
+          || 'Failed to mark order as Ready for Pickup.';
+        this.pickupFormError = errMsg;
+        this.notificationService.show(errMsg, 'error');
       }
     });
   }

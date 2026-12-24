@@ -14,6 +14,13 @@ export interface CreatePurchaseRequestPayload {
   description?: string;
 }
 
+export interface MarkReadyForPickupPayload {
+  invoice_number: string;
+  invoice_date: string;
+  hsn_code: string;
+  seller_gstin: string;
+}
+
 @Injectable({
   providedIn: 'root'
 })
@@ -245,7 +252,7 @@ export class EcomService {
    * POST /api/v1/ecom/seller/orders/:id/ready-for-pickup
    * Mark a confirmed seller order as Ready for Pickup
    */
-  markSellerOrderReadyForPickup(orderId: string | number, payload: any = {}): Observable<any> {
+  markSellerOrderReadyForPickup(orderId: string | number, payload: MarkReadyForPickupPayload): Observable<any> {
     return this.apiService.post(`ecom/seller/orders/${orderId}/ready-for-pickup`, payload, this.getHeaders());
   }
 

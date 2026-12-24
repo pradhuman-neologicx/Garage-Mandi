@@ -144,8 +144,7 @@
                             <!-- Refund & Gateway Ref -->
                             <td class="py-3.5 px-4 align-top">
                                 <div class="font-black text-slate-900 text-sm flex items-center gap-1.5">
-                                    <span>#{{ ref.id }}</span>
-                                    <span class="text-slate-400 font-normal">&bull;</span>
+
                                     <span class="font-mono text-rose-700 font-bold text-xs">{{ ref.razorpay_refund_id
                                         }}</span>
                                     <button (click)="copyText(ref.razorpay_refund_id, 'Refund ID')"
